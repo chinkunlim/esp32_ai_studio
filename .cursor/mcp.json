@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "esp32-ai-studio": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--project",
+        "${workspaceFolder}",
+        "esp32-ai-studio-mcp"
+      ]
+    }
+  }
+}

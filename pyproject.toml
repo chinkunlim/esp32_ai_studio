@@ -1,0 +1,42 @@
+[project]
+name = "esp32-ai-studio"
+version = "0.1.0"
+description = "ESP32 MicroPython AI Web Studio for CIRCUS Pi EZ Start Kit+"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.115", "mcp>=2.3", "pydantic>=2.7", "starlette>=0.40", "uvicorn>=0.30"]  # add with `uv add <package>` (never `pip install`)
+
+[project.scripts]
+esp32-ai-studio = "esp32_ai_studio.entrypoints.cli:main"
+esp32-ai-studio-server = "esp32_ai_studio.entrypoints.http.server:main"
+esp32-ai-studio-mcp = "esp32_ai_studio.entrypoints.mcp_server:main"
+
+[dependency-groups]
+dev = ["ruff>=0.6.0", "mypy>=1.11", "httpx>=0.27"]  # add with `uv add --dev <package>`
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv]
+# Use uv's own downloaded Python (see .python-version), never the system / Homebrew one
+python-preference = "only-managed"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+# Framework-managed files (updated by `agentctl update`) and non-Python folders are not linted here
+extend-exclude = ["scripts", ".agents", "gas", "web", "legacy", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+mypy_path = "src"
+strict = true

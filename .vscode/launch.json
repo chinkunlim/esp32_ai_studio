@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "esp32-ai-studio: CLI",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "esp32_ai_studio.entrypoints.cli",
+      "args": [
+        "--name",
+        "Debug"
+      ],
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "esp32-ai-studio: API server (127.0.0.1)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "esp32_ai_studio.entrypoints.http.server",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal"
+    }
+  ]
+}

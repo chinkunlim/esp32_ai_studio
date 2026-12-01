@@ -1,0 +1,14 @@
+{
+  "mcp": {
+    "servers": {
+      "esp32-ai-studio": {
+        "type": "local",
+        "command": [
+          "uv",
+          "run",
+          "esp32-ai-studio-mcp"
+        ]
+      }
+    }
+  }
+}
