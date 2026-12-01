@@ -59,33 +59,45 @@
 
   <main class="workspace">
     <section class="panel left-panel">
-      <div class="panel-header">
-        <h2>1. 描述你想做的功能</h2>
-        <span class="badge">MicroPython</span>
+      <div class="left-tabs" role="tablist">
+        <button id="tabPromptBtn" type="button" class="tab-btn active" role="tab" aria-selected="true">✍️ 功能需求與範例</button>
+        <button id="tabGpioBtn" type="button" class="tab-btn" role="tab" aria-selected="false">🔌 GPIO Input / Output 測試</button>
       </div>
 
-      <textarea
-        id="promptInput"
-        rows="6"
-        placeholder="例如：讀取 DHT11 溫濕度並顯示在 OLED 螢幕上，溫度超過 28 度時紅燈閃爍並讓蜂鳴器逼一聲..."
-      ></textarea>
+      <div id="tabPromptPanel" class="tab-panel">
+        <div class="panel-header">
+          <h2>1. 描述你想做的功能</h2>
+          <span class="badge">MicroPython</span>
+        </div>
 
-      <div class="examples-block">
-        <span class="examples-label">快捷範例（EZ Start Kit+）：</span>
-        <div class="examples-chips">
-          <button type="button" class="chip" data-prompt="使用 DHT11 讀取溫濕度，每 2 秒更新顯示在 OLED 螢幕上；溫度超過 28 度時亮紅燈，否則亮綠燈。">OLED 溫濕度計</button>
-          <button type="button" class="chip" data-prompt="旋轉可變電阻即時調整 3 顆 RGB NeoPixel 燈的顏色與亮度，按下按鍵 A 時蜂鳴器發出短促提示音，並在 OLED 顯示數值。">可變電阻 RGB + 蜂鳴器</button>
-          <button type="button" class="chip" data-prompt="使用光感測器偵測環境亮度，當光線變暗低於門檻時自動開啟黃燈與繼電器，並在序列埠與 OLED 顯示目前光線數值。">光感測自動夜燈</button>
+        <textarea
+          id="promptInput"
+          rows="6"
+          placeholder="例如：讀取 DHT11 溫濕度並顯示在 OLED 螢幕上，溫度超過 28 度時紅燈閃爍並讓蜂鳴器逼一聲...（按 Cmd+Enter 立即產生）"
+        ></textarea>
+
+        <div class="examples-block">
+          <span class="examples-label">快捷範例（EZ Start Kit+，點擊立即填入）：</span>
+          <div class="examples-chips">
+            <button type="button" class="chip" data-prompt="使用 DHT11 讀取溫濕度，每 2 秒更新顯示在 OLED 螢幕上；溫度超過 28 度時亮紅燈，否則亮綠燈。">OLED 溫濕度計</button>
+            <button type="button" class="chip" data-prompt="旋轉可變電阻即時調整 3 顆 RGB NeoPixel 燈的顏色與亮度，按下按鍵 A 時蜂鳴器發出短促提示音，並在 OLED 顯示數值。">可變電阻 RGB + 蜂鳴器</button>
+            <button type="button" class="chip" data-prompt="使用光感測器偵測環境亮度，當光線變暗低於門檻時自動開啟黃燈與繼電器，並在序列埠與 OLED 顯示目前光線數值。">光感測自動夜燈</button>
+            <button type="button" class="chip" data-prompt="製作交通號誌紅綠燈：綠燈亮 5 秒、黃燈閃爍 2 秒、紅燈亮 5 秒循環；OLED 同步顯示目前燈號與倒數秒數，按下按鍵 A 可立即切換為行人通行綠燈。">紅綠燈倒數 + 行人按鍵</button>
+            <button type="button" class="chip" data-prompt="製作雙人搶答器：按鍵 A 代表紅隊、按鍵 B 代表藍隊。OLED 顯示「Ready」，誰先按下就亮起對應 RGB 顏色、蜂鳴器逼一聲並在 OLED 顯示獲勝隊伍，3 秒後自動重置。">雙人搶答器</button>
+            <button type="button" class="chip" data-prompt="用可變電阻當作音高旋鈕（對應 Do Re Mi Fa Sol La Si Do 頻率），按住按鍵 A 時蜂鳴器發出對應音階，放開就靜音，並在 OLED 顯示目前音名與頻率。">可變電阻電子琴</button>
+            <button type="button" class="chip" data-prompt="製作智慧環境警報器：同時讀取 DHT11 溫度與光感測器，當溫度大於 30 度或光線過暗時，打開繼電器、閃爍紅燈並讓蜂鳴器間隔鳴叫；按下按鍵 A 可暫時靜音警報。">環境異常警報器</button>
+            <button type="button" class="chip" data-prompt="製作 OLED 番茄鐘計時器：用可變電阻調整 1~25 分鐘，按下按鍵 A 開始/暫停倒數，按鍵 B 重置；時間到時 3 顆 RGB 閃爍綠光並播放 3 聲提示音。">OLED 番茄鐘</button>
+            <button type="button" class="chip" data-prompt="開機後依序點亮紅燈、黃燈、綠燈與 3 顆 RGB NeoPixel 彩虹跑馬燈，切換繼電器一次並讓蜂鳴器逼兩聲，最後在 OLED 顯示所有感測器（DHT11、光感、可變電阻）即時數值。">全板元件展示秀</button>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="generateBtn" type="button" class="btn-primary">✨ AI 產生新程式</button>
+          <button id="refineBtn" type="button" class="btn-secondary" disabled>🔄 依需求修正目前程式</button>
         </div>
       </div>
 
-      <div class="action-row">
-        <button id="generateBtn" type="button" class="btn-primary">✨ AI 產生新程式</button>
-        <button id="refineBtn" type="button" class="btn-secondary" disabled>🔄 依需求修正目前程式</button>
-      </div>
-
-      <details class="pinout-card" open>
-        <summary>EZ Start Kit+ (ESP-32S) GPIO Input / Output 測試與速查表</summary>
+      <div id="tabGpioPanel" class="tab-panel hidden">
         <div class="hw-check-bar">
           <span id="hwCheckSummary" class="hw-check-summary">尚未執行 GPIO 硬體檢查</span>
           <button id="hwCheckBtn" type="button" class="btn-ghost">🔍 檢查全部腳位</button>
@@ -108,6 +120,7 @@
               <tbody id="inputPinoutBody"></tbody>
             </table>
           </div>
+          <p class="hint">註：按鍵 B（GPIO36）無內部上拉電阻，若無外接電阻未按時電位可能浮動。</p>
         </div>
 
         <div class="io-section">
@@ -128,7 +141,7 @@
             </table>
           </div>
         </div>
-      </details>
+      </div>
     </section>
 
     <section class="panel right-panel">
@@ -136,6 +149,7 @@
         <h2>2. 程式碼預覽與燒錄 (<code class="inline-code">main.py</code>)</h2>
         <div class="header-actions">
           <span class="badge badge-oled hidden" id="oledBadge">自動附帶 ssd1306.py</span>
+          <button id="downloadCodeBtn" type="button" class="btn-ghost">⬇️ 下載</button>
           <button id="copyCodeBtn" type="button" class="btn-ghost">複製</button>
         </div>
       </div>
@@ -190,6 +204,26 @@
         <button id="testOpenaiModalBtn" type="button" class="btn-secondary">🔌 測試連線</button>
         <button id="saveSettingsBtn" type="button" class="btn-primary">💾 儲存到 .env</button>
         <button id="clearSettingsBtn" type="button" class="btn-warn">🗑️ 清除 .env 金鑰</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="saveProgramModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="saveModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="saveModalTitle">💾 保留程式到資料夾</h2>
+        <button id="closeSaveModalBtn" type="button" class="btn-ghost" aria-label="關閉">✕</button>
+      </div>
+      <p class="modal-desc">
+        程式將以 <code>main.py</code> 與 <code>metadata.json</code> 的形式儲存在本機 <code>DATA_DIR/output/saved_programs/</code> 獨立資料夾中，方便隨時載入或燒錄。
+      </p>
+      <div class="field-group">
+        <label for="saveProgramNameInput">程式名稱</label>
+        <input id="saveProgramNameInput" type="text" placeholder="例如：OLED 溫濕度計" autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelSaveModalBtn" type="button" class="btn-ghost">取消</button>
+        <button id="confirmSaveProgramBtn" type="button" class="btn-primary">💾 確認保留</button>
       </div>
     </div>
   </div>

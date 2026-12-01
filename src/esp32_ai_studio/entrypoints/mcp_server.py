@@ -23,10 +23,25 @@ from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.routing import BaseRoute
 
+from esp32_ai_studio.adapters.esp32_serial import Esp32SerialAdapter
+from esp32_ai_studio.adapters.openai_codegen import OpenAICodegenAdapter
 from esp32_ai_studio.config.logging_setup import setup_logging
 from esp32_ai_studio.config.settings import AppConfig, load_config
-from esp32_ai_studio.domain.models import GreetingRequest
+from esp32_ai_studio.domain.models import (
+    GenerateCodeRequest,
+    GreetingRequest,
+    SaveProgramRequest,
+    UploadRequest,
+)
 from esp32_ai_studio.services.greeting import create_greeting
+from esp32_ai_studio.services.studio import (
+    check_esp32_hardware,
+    generate_micropython_code,
+    get_model_catalog,
+    save_program_to_folder,
+    scan_serial_ports,
+    upload_micropython_code,
+)
 
 logger = logging.getLogger(__name__)
 INSTRUCTIONS = (
@@ -59,7 +74,116 @@ def build_mcp_server(config: AppConfig) -> MCPServer[Any]:
         logger.info("mcp tool greet")
         return create_greeting(GreetingRequest(user_name=user_name), config).message
 
+    _register_mcp_read_tools(server, config)
+    _register_mcp_write_tools(server, config)
     return server
+
+
+def _register_mcp_read_tools(server: MCPServer[Any], config: AppConfig) -> None:
+    """Register read-only and code-generation MCP tools.
+
+    Args:
+        server: Target MCP server instance.
+        config: Application settings.
+    """
+    codegen = OpenAICodegenAdapter()
+    esp32 = Esp32SerialAdapter()
+
+    @server.tool()
+    def list_esp32_models() -> list[dict[str, object]]:
+        """List curated OpenAI models and their pricing tiers."""
+        return [
+            {"id": m.id, "label": m.label, "tier": m.tier, "is_default": m.is_default}
+            for m in get_model_catalog()
+        ]
+
+    @server.tool()
+    def list_esp32_ports() -> list[dict[str, object]]:
+        """Scan host USB serial ports for connected ESP32 boards."""
+        return [
+            {"device": p.device, "description": p.description, "is_likely_esp32": p.is_likely_esp32}
+            for p in scan_serial_ports(esp32)
+        ]
+
+    @server.tool()
+    def check_esp32_gpio(port: str) -> dict[str, object]:
+        """Verify connected ESP32 GPIOs against EZ Start Kit+ pinouts.
+
+        Args:
+            port: Serial port path (e.g. `/dev/cu.usbserial-310`).
+
+        Returns:
+            Summary and per-peripheral check results.
+        """
+        res = check_esp32_hardware(port, esp32)
+        return {
+            "success": res.success,
+            "summary": res.summary,
+            "items": [{"gpio": i.gpio, "status": i.status, "detail": i.detail} for i in res.items],
+        }
+
+    @server.tool()
+    def generate_esp32_code(prompt: str, model: str = "gpt-4o-mini") -> dict[str, object]:
+        """Generate EZ Start Kit+ MicroPython code using the `.env` OpenAI API key.
+
+        Args:
+            prompt: Natural-language feature description.
+            model: OpenAI model ID (defaults to `gpt-4o-mini`).
+
+        Returns:
+            Generated `main.py` code and token cost.
+        """
+        res = generate_micropython_code(GenerateCodeRequest(prompt=prompt, model=model), config, codegen)
+        return {"code": res.code, "model": res.model, "estimated_cost_usd": res.estimated_cost_usd}
+
+
+def _register_mcp_write_tools(server: MCPServer[Any], config: AppConfig) -> None:
+    """Register mutating MCP tools that require `confirm=True`.
+
+    Args:
+        server: Target MCP server instance.
+        config: Application settings.
+    """
+    esp32 = Esp32SerialAdapter()
+
+    @server.tool()
+    def upload_esp32_code(port: str, code: str, confirm: bool = False) -> dict[str, object]:
+        """Upload MicroPython code to ESP32 (requires `confirm=True`).
+
+        Args:
+            port: Serial port path.
+            code: MicroPython source code (`main.py`).
+            confirm: Must be `True` to flash the board.
+
+        Returns:
+            Upload status and boot output.
+        """
+        if not confirm:
+            return {"success": False, "error": "Confirmation required: pass confirm=True to upload to ESP32."}
+        res = upload_micropython_code(UploadRequest(port=port, code=code), esp32)
+        return {"success": res.success, "uploaded_files": list(res.uploaded_files), "log": res.log}
+
+    @server.tool()
+    def save_esp32_program(
+        name: str, code: str, prompt: str = "", confirm: bool = False
+    ) -> dict[str, object]:
+        """Save a MicroPython program into `DATA_DIR/output/saved_programs/` (requires `confirm=True`).
+
+        Args:
+            name: Program title.
+            code: MicroPython source code.
+            prompt: Optional feature prompt.
+            confirm: Must be `True` to write to disk.
+
+        Returns:
+            Saved folder path and slug.
+        """
+        if not confirm:
+            return {"saved": False, "error": "Confirmation required: pass confirm=True to save program."}
+        saved = save_program_to_folder(
+            config, SaveProgramRequest(name=name, code=code, prompt=prompt, model="mcp")
+        )
+        return {"saved": True, "slug": saved.slug, "folder_path": saved.folder_path}
 
 
 def mcp_http_routes(server: MCPServer[Any], config: AppConfig) -> list[BaseRoute]:

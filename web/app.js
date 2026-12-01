@@ -11,6 +11,7 @@ const generateBtn = document.getElementById("generateBtn");
 const refineBtn = document.getElementById("refineBtn");
 const codeEditor = document.getElementById("codeEditor");
 const oledBadge = document.getElementById("oledBadge");
+const downloadCodeBtn = document.getElementById("downloadCodeBtn");
 const copyCodeBtn = document.getElementById("copyCodeBtn");
 const costBar = document.getElementById("costBar");
 const uploadBtn = document.getElementById("uploadBtn");
@@ -29,6 +30,15 @@ const hwCheckSummary = document.getElementById("hwCheckSummary");
 const hwCheckBtn = document.getElementById("hwCheckBtn");
 const boardNameEl = document.getElementById("boardName");
 const statusPill = document.getElementById("statusPill");
+const tabPromptBtn = document.getElementById("tabPromptBtn");
+const tabGpioBtn = document.getElementById("tabGpioBtn");
+const tabPromptPanel = document.getElementById("tabPromptPanel");
+const tabGpioPanel = document.getElementById("tabGpioPanel");
+const saveProgramModal = document.getElementById("saveProgramModal");
+const closeSaveModalBtn = document.getElementById("closeSaveModalBtn");
+const cancelSaveModalBtn = document.getElementById("cancelSaveModalBtn");
+const confirmSaveProgramBtn = document.getElementById("confirmSaveProgramBtn");
+const saveProgramNameInput = document.getElementById("saveProgramNameInput");
 
 // Settings page / modal elements
 const keyStatusText = document.getElementById("keyStatusText");
@@ -53,6 +63,7 @@ let portScanInFlight = false;
 let liveInputActive = false;
 let liveInputTimer = null;
 let liveInputTick = 0;
+let sessionCostUsd = 0;
 
 function setStatus(text, type = "") {
   statusPill.textContent = text;
@@ -227,23 +238,46 @@ async function loadSavedPrograms() {
   }
 }
 
-async function saveCurrentProgram() {
-  const code = codeEditor.value.trim();
-  if (!code) {
+function switchLeftTab(tab) {
+  const isPrompt = tab === "prompt";
+  tabPromptBtn.classList.toggle("active", isPrompt);
+  tabGpioBtn.classList.toggle("active", !isPrompt);
+  tabPromptBtn.setAttribute("aria-selected", String(isPrompt));
+  tabGpioBtn.setAttribute("aria-selected", String(!isPrompt));
+  tabPromptPanel.classList.toggle("hidden", !isPrompt);
+  tabGpioPanel.classList.toggle("hidden", isPrompt);
+}
+
+function openSaveModal() {
+  if (!codeEditor.value.trim()) {
     alert("目前沒有可保留的程式碼！");
     return;
   }
-  const defaultName = promptInput.value.trim().slice(0, 24) || "esp32_program";
-  const name = window.prompt("請輸入要保留的程式名稱（將存入獨立資料夾）：", defaultName);
-  if (!name || !name.trim()) return;
+  saveProgramNameInput.value = promptInput.value.trim().slice(0, 28) || "esp32_program";
+  saveProgramModal.classList.remove("hidden");
+  saveProgramNameInput.focus();
+  saveProgramNameInput.select();
+}
 
-  saveProgramBtn.disabled = true;
+function closeSaveModal() {
+  saveProgramModal.classList.add("hidden");
+}
+
+async function saveCurrentProgram() {
+  const code = codeEditor.value.trim();
+  const name = saveProgramNameInput.value.trim();
+  if (!code || !name) {
+    saveProgramNameInput.focus();
+    return;
+  }
+
+  confirmSaveProgramBtn.disabled = true;
   try {
     const res = await fetch("/api/programs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: name.trim(),
+        name,
         code: codeEditor.value,
         prompt: promptInput.value.trim(),
         model: modelSelect.value,
@@ -253,12 +287,13 @@ async function saveCurrentProgram() {
     if (!res.ok) throw new Error(data.detail || "保留失敗");
     appendLog(`[保留] 已將「${data.name}」存進資料夾：${data.folder_path}`);
     setStatus("程式已保留到資料夾", "ok");
+    closeSaveModal();
     await loadSavedPrograms();
   } catch (err) {
     setStatus("保留失敗", "err");
     appendLog(`[保留錯誤] ${err.message}`);
   } finally {
-    saveProgramBtn.disabled = !codeEditor.value.trim();
+    confirmSaveProgramBtn.disabled = false;
   }
 }
 
@@ -297,6 +332,12 @@ async function loadModelsAndPinout() {
   }
 }
 
+function pauseLiveInputIfActive() {
+  if (liveInputActive) {
+    toggleLiveInputMonitor();
+  }
+}
+
 async function checkHardware(portOverride = "") {
   const port = portOverride || portSelect.value;
   if (!port) {
@@ -304,6 +345,7 @@ async function checkHardware(portOverride = "") {
     hwCheckSummary.className = "hw-check-summary warn";
     return;
   }
+  pauseLiveInputIfActive();
   if (isBusyWithSerial) return;
   isBusyWithSerial = true;
   hwCheckBtn.disabled = true;
@@ -589,7 +631,11 @@ async function generateCode(mode = "new") {
     }
     codeEditor.value = data.code;
     updateOledBadge();
-    costBar.textContent = `模型: ${data.model} ｜ Token: ${data.prompt_tokens} in + ${data.completion_tokens} out ｜ 預估花費: $${data.estimated_cost_usd.toFixed(6)} USD`;
+    sessionCostUsd += Number(data.estimated_cost_usd) || 0;
+    const linesCount = data.code.split("\n").length;
+    costBar.textContent =
+      `模型: ${data.model} ｜ ${linesCount} 行 ｜ Token: ${data.prompt_tokens}+${data.completion_tokens} ` +
+      `｜ 本次: $${data.estimated_cost_usd.toFixed(6)} ｜ 累計: $${sessionCostUsd.toFixed(6)} USD`;
     setStatus(isRefineMode ? "程式碼已修正" : "程式碼已產生", "ok");
     appendLog(`[AI] 使用 ${data.model} ${isRefineMode ? "修正" : "產生"}完成（預估 $${data.estimated_cost_usd.toFixed(6)} USD）`);
   } catch (err) {
@@ -614,6 +660,7 @@ async function uploadToEsp32() {
     return;
   }
 
+  pauseLiveInputIfActive();
   uploadBtn.disabled = true;
   isBusyWithSerial = true;
   setStatus("正在上傳到 ESP32...", "busy");
@@ -655,6 +702,7 @@ async function readSerial() {
     alert("請先選擇 ESP32 序列埠。");
     return;
   }
+  pauseLiveInputIfActive();
   readSerialBtn.disabled = true;
   isBusyWithSerial = true;
   setStatus("讀取序列埠中...", "busy");
@@ -741,6 +789,34 @@ copyCodeBtn.addEventListener("click", async () => {
   setTimeout(() => (copyCodeBtn.textContent = "複製"), 1200);
 });
 
+downloadCodeBtn.addEventListener("click", () => {
+  if (!codeEditor.value.trim()) return;
+  const blob = new Blob([codeEditor.value], { type: "text/x-python;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "main.py";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+codeEditor.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const start = codeEditor.selectionStart;
+    const end = codeEditor.selectionEnd;
+    codeEditor.value = `${codeEditor.value.slice(0, start)}    ${codeEditor.value.slice(end)}`;
+    codeEditor.selectionStart = codeEditor.selectionEnd = start + 4;
+  }
+});
+
+promptInput.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    e.preventDefault();
+    generateCode(codeEditor.value.trim() ? "refine" : "new");
+  }
+});
+
 clearLogBtn.addEventListener("click", () => {
   consoleOutput.textContent = "";
 });
@@ -748,7 +824,21 @@ clearLogBtn.addEventListener("click", () => {
 generateBtn.addEventListener("click", () => generateCode("new"));
 refineBtn.addEventListener("click", () => generateCode("refine"));
 fixErrorBtn.addEventListener("click", () => generateCode("fix"));
-saveProgramBtn.addEventListener("click", saveCurrentProgram);
+saveProgramBtn.addEventListener("click", openSaveModal);
+closeSaveModalBtn.addEventListener("click", closeSaveModal);
+cancelSaveModalBtn.addEventListener("click", closeSaveModal);
+saveProgramModal.addEventListener("click", (e) => {
+  if (e.target === saveProgramModal) closeSaveModal();
+});
+confirmSaveProgramBtn.addEventListener("click", saveCurrentProgram);
+saveProgramNameInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    saveCurrentProgram();
+  }
+});
+tabPromptBtn.addEventListener("click", () => switchLeftTab("prompt"));
+tabGpioBtn.addEventListener("click", () => switchLeftTab("gpio"));
 savedProgramsList.addEventListener("click", async (e) => {
   const loadBtn = e.target.closest(".load-saved-btn");
   if (loadBtn) {

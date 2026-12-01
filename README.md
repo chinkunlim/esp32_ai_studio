@@ -1,102 +1,40 @@
-# esp32_ai_studio
+# ESP32 MicroPython AI Studio (`esp32_ai_studio`)
 
-ESP32 MicroPython AI Web Studio for CIRCUS Pi EZ Start Kit+
+專為 **CIRCUS Pi EZ Start Kit+ (ESP-32S)** 開發板設計的本機 AI MicroPython 網頁工作台。
+輸入功能需求後透過 OpenAI (ChatGPT) API 產生附帶完整 Docstring 與 `Args:` 註解的 MicroPython 程式碼，支援 USB 自動偵測連線、13 項板載 GPIO 匹配檢查、Input 即時監控、Output 網頁一鍵測試、依需求持續修正程式，以及一鍵燒錄到 ESP32。
 
-> 請把上面兩行改寫成這個專案的說明（`agentctl finish` 會檢查）。以下是開發環境與日常操作。
-
-## 第一次在這台電腦使用
-
-1. 取得程式（已經在本機就略過）
+## 一鍵安裝與啟動
 
 ```bash
-git clone <repo-url> && cd esp32_ai_studio
+chmod +x install.sh && ./install.sh
+uv run esp32-ai-studio-server
 ```
 
-2. 檢查並修復環境：啟用 git hook、建立 `.env`、建立 DATA_DIR、檢查 uv（只修這個專案，不安裝全域工具）
+啟動後於瀏覽器開啟：`http://127.0.0.1:8000`
+
+1. 點選右上角 **「⚙️ 設定 API Key」**，輸入您自己的 OpenAI API Key（安全寫入本機 `.env`，不會進 Git）並可點 **「🔌 測試連線」** 驗證。
+2. 透過 USB 接上 **EZ Start Kit+ (ESP-32S)**（需已燒錄 MicroPython 韌體），網頁會自動偵測序列埠、連線並執行 13 項板載腳位檢查。
+3. 選擇模型（預設啟用 **省錢保護模式**，選用 `gpt-4o-mini` 並封鎖高價 `-pro` 系列），輸入需求或點選快捷範例，即可產生、修正、保留或燒錄 `main.py`。
+
+## 更新方式（保留既有資料與設定）
 
 ```bash
-python3 scripts/agentctl.py doctor --fix
+git pull
+./install.sh
 ```
 
-3. 打開 `.env` 填入金鑰與設定（`.env` 不會被 commit）。
+`install.sh` 會自動保留既有 `.env` 與 `DATA_DIR` 內已保留的程式資料夾（`DATA_DIR/output/saved_programs/`），不會覆蓋使用者資料。
 
-4. 安裝依賴：uv sync（專案內 `.venv/`）
+## CIRCUS Pi EZ Start Kit+ (ESP-32S) 內建腳位
 
-```bash
-python3 scripts/agentctl.py setup --install
-```
+- **Input**：光感測器 (`IO1 / GPIO39`)、可變電阻 (`IO2 / GPIO34`)、按鍵 A (`IO11 / GPIO5`, `PULL_UP`)、按鍵 B (`IO15 / GPIO36`)、紅外線接收 (`IO3 / GPIO33`)、DHT11 (`IO7 / GPIO15`)
+- **Output**：蜂鳴器 (`IO0 / GPIO14`)、紅燈 (`IO4 / GPIO16`)、黃燈 (`IO5 / GPIO12`)、綠燈 (`IO6 / GPIO13`)、繼電器 (`IO13 / GPIO25`)、RGB NeoPixel x3 (`IO16 / GPIO26`)、OLED I2C SSD1306 (`IO17 SCL: GPIO22`, `IO18 SDA: GPIO21`)
 
-> 換電腦時：資料不在 git 裡，另外複製整個 `DATA_DIR`（路徑寫在 `.env`）。
-> 搬移或改名專案資料夾後：執行一次 `python3 scripts/agentctl.py doctor --fix`（重建記住舊位置的 `.venv`）。
-
-新增 Python 套件：`uv add <套件>`（開發工具 `uv add --dev <套件>`）；執行程式：`uv run ...`。Python 版本由 uv 依 `.python-version` 自動下載，不會動到主機的 Python / pip。
-
-## 確認一切正常
-
-註解、分層、秘密、lint、型別、目錄樹
+## 開發與測試
 
 ```bash
+uv run pytest -v
+uv run ruff check .
+uv run mypy
 python3 scripts/agentctl.py check
 ```
-
-專案測試
-
-```bash
-uv run python -m unittest discover -s tests -v
-```
-
-## 和 AI Agent 一起開發
-
-用 Claude Code、Antigravity、Cursor 等工具打開這個資料夾，Agent 會自動讀 `AGENTS.md`。直接用口語下指令：
-
-| 你說 | Agent 會做 |
-|---|---|
-| 「開工」「繼續上次的」 | 看交接看板、上次的下一步、未完成的任務 |
-| 「新功能：…」 | 建任務卡，寫測試與程式 |
-| 「commit」 | 檢查後本機 commit（英文訊息，不會推送） |
-| 「去上課」「先暫停」 | 記下進度，下次接著做 |
-| 「收工」 | 更新所有文件、測試、寫對話紀錄與摘要、更新交接看板、commit 並推送到 GitHub |
-| 「推上去」 | 列出要推送的 commit，等你同意 |
-| 「出版本」「專案完成了」 | 完成驗收；`--tag` 時升版並打 tag |
-
-完整對照表見 [`AGENTS.md`](AGENTS.md) §1。
-
-## 常用指令
-
-```bash
-python3 scripts/agentctl.py status
-```
-
-```bash
-python3 scripts/agentctl.py task create "標題" --agent <名字>
-```
-
-```bash
-python3 scripts/agentctl.py commit --agent <名字>
-```
-
-```bash
-python3 scripts/agentctl.py closeout --agent <名字>
-```
-
-全部子指令
-
-```bash
-python3 scripts/agentctl.py --help
-```
-
-## 各部分說明
-
-- [`src/esp32_ai_studio/entrypoints/http/API.md`](src/esp32_ai_studio/entrypoints/http/API.md) — HTTP API（FastAPI，啟動與 /docs）
-
-## 文件索引
-
-- [`AGENTS.md`](AGENTS.md) — Agent 規則與「文件放哪裡」對照表
-- [`.agents/handoff/LATEST.md`](.agents/handoff/LATEST.md) — 交接看板
-- `.agents/conversations/` — 每次對話的逐字稿與摘要（本機，不進 git）
-- [`docs/adr/DECISIONS.md`](docs/adr/DECISIONS.md) — 架構決策
-- [`docs/known-issues/KNOWN_ISSUES.md`](docs/known-issues/KNOWN_ISSUES.md) — 已知問題
-- [`docs/specs/SPECS.md`](docs/specs/SPECS.md) — 需求規格
-- [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) — 系統架構與目錄樹（依賴圖、審計報告需要時用 `agentctl graph` / `agentctl audit` 產生）
-- [`docs/standards/PROJECT_RULES.md`](docs/standards/PROJECT_RULES.md) — 本專案特有的規則
-- [`CHANGELOG.md`](CHANGELOG.md) — 版本變更

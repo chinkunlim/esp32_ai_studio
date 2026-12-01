@@ -507,6 +507,40 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.left-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #121821;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.tab-btn {
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  border-radius: 6px;
+}
+
+.tab-btn.active {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tab-panel.hidden {
+  display: none;
+}
+
 .code-editor,
 .console-output,
 .inline-code {
