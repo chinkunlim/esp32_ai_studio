@@ -5,6 +5,9 @@ All notable changes to **esp32_ai_studio** are documented here
 
 ## [Unreleased]
 
+### Added
+- feat: add ESP32 MicroPython AI Studio with EZ Start Kit+ checks (by `@Antigravity`)
+
 ## [0.1.0] - 2026-12-01
 ### Added
 - Initial project scaffold (framework v3.6.0).

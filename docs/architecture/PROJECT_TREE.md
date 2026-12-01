@@ -127,12 +127,17 @@ esp32_ai_studio/
 │   │   └── TESTING_AND_QUALITY.md          # 測試金字塔與 DoD 驗收清單
 │   ├── INTEGRATIONS.md                     # [AI 工具串接] Open WebUI、Claude Code / Desktop、Antigravity、OpenCode、Cursor、Ollama
 │   └── TEMPLATE_FEEDBACK.md
+├── firmware/
+│   └── ssd1306.py
 ├── scripts/                                # 【專案腳本】agentctl.py 是框架的單一入口；其餘放本專案自己的腳本
 │   └── agentctl.py                         # [單一入口] 轉呼叫 .agents/bin/agentctl.py
 ├── src/                                    # 【核心原始碼層】分層與依賴方向定義於 .agents/project.toml
 │   └── esp32_ai_studio/
 │       ├── adapters/
-│       │   └── __init__.py
+│       │   ├── __init__.py
+│       │   ├── esp32_hardware.py
+│       │   ├── esp32_serial.py
+│       │   └── openai_codegen.py
 │       ├── config/
 │       │   ├── __init__.py
 │       │   ├── logging_setup.py
@@ -155,14 +160,20 @@ esp32_ai_studio/
 │       │   └── wiring.py
 │       ├── services/
 │       │   ├── __init__.py
-│       │   └── greeting.py
+│       │   ├── greeting.py
+│       │   └── studio.py
 │       └── __init__.py
 ├── tests/                                  # 【測試層】單元與整合測試
 │   ├── __init__.py
 │   ├── test_api.py
 │   ├── test_greeting.py
 │   ├── test_mcp.py
-│   └── test_port_check.py
+│   ├── test_port_check.py
+│   └── test_studio.py
+├── web/
+│   ├── app.js
+│   ├── index.html
+│   └── style.css
 ├── .editorconfig
 ├── .env.example                            # [設定範本] 環境變數清單與預設值說明
 ├── .gitignore                              # [版控排除] 排除依賴、機密 .env、憑證與執行期快取

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 MicroPython AI Studio — EZ Start Kit+</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>ESP32 MicroPython AI Studio</h1>
+        <p class="subtitle" id="boardName">CIRCUS Pi EZ Start Kit+ (ESP-32S)</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="status-pill" id="statusPill">準備就緒</div>
+      <button id="openSettingsBtn" type="button" class="btn-secondary">⚙️ 設定 API Key</button>
+    </div>
+  </header>
+
+  <section class="config-bar">
+    <div class="field-group field-key">
+      <label>OpenAI API Key 狀態 <span class="hint">(儲存於本機 .env，不進 Git)</span></label>
+      <div class="key-status-box">
+        <span id="keyStatusText" class="key-status-text">檢查中...</span>
+        <div class="header-actions">
+          <button id="testOpenaiInlineBtn" type="button" class="btn-ghost">🔌 測試連線</button>
+          <button id="openSettingsInlineBtn" type="button" class="btn-ghost">設定</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-group field-model">
+      <label for="modelSelect">AI 模型選擇</label>
+      <select id="modelSelect"></select>
+      <div class="model-meta" id="modelMeta"></div>
+    </div>
+
+    <div class="field-group field-guard">
+      <label class="checkbox-label">
+        <input id="budgetGuardCheckbox" type="checkbox" checked />
+        <span>省錢保護模式</span>
+      </label>
+      <span class="hint">自動隱藏高價模型</span>
+    </div>
+
+    <div class="field-group field-port">
+      <label for="portSelect">ESP32 序列埠 <span class="hint">(自動偵測與連線)</span></label>
+      <div class="input-with-btn">
+        <select id="portSelect"></select>
+        <button id="refreshPortsBtn" type="button" class="btn-ghost" title="重新掃描與連線">重連</button>
+      </div>
+      <div class="port-status" id="portStatus">🟡 等待接上 ESP32...</div>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <section class="panel left-panel">
+      <div class="panel-header">
+        <h2>1. 描述你想做的功能</h2>
+        <span class="badge">MicroPython</span>
+      </div>
+
+      <textarea
+        id="promptInput"
+        rows="6"
+        placeholder="例如：讀取 DHT11 溫濕度並顯示在 OLED 螢幕上，溫度超過 28 度時紅燈閃爍並讓蜂鳴器逼一聲..."
+      ></textarea>
+
+      <div class="examples-block">
+        <span class="examples-label">快捷範例（EZ Start Kit+）：</span>
+        <div class="examples-chips">
+          <button type="button" class="chip" data-prompt="使用 DHT11 讀取溫濕度，每 2 秒更新顯示在 OLED 螢幕上；溫度超過 28 度時亮紅燈，否則亮綠燈。">OLED 溫濕度計</button>
+          <button type="button" class="chip" data-prompt="旋轉可變電阻即時調整 3 顆 RGB NeoPixel 燈的顏色與亮度，按下按鍵 A 時蜂鳴器發出短促提示音，並在 OLED 顯示數值。">可變電阻 RGB + 蜂鳴器</button>
+          <button type="button" class="chip" data-prompt="使用光感測器偵測環境亮度，當光線變暗低於門檻時自動開啟黃燈與繼電器，並在序列埠與 OLED 顯示目前光線數值。">光感測自動夜燈</button>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="generateBtn" type="button" class="btn-primary">✨ AI 產生新程式</button>
+        <button id="refineBtn" type="button" class="btn-secondary" disabled>🔄 依需求修正目前程式</button>
+      </div>
+
+      <details class="pinout-card" open>
+        <summary>EZ Start Kit+ (ESP-32S) GPIO Input / Output 測試與速查表</summary>
+        <div class="hw-check-bar">
+          <span id="hwCheckSummary" class="hw-check-summary">尚未執行 GPIO 硬體檢查</span>
+          <button id="hwCheckBtn" type="button" class="btn-ghost">🔍 檢查全部腳位</button>
+        </div>
+
+        <div class="io-section">
+          <div class="io-section-header">
+            <span>📥 Input 輸入腳位（轉動可變電阻 / 遮光 / 按按鍵測試）</span>
+            <button id="liveInputBtn" type="button" class="btn-secondary btn-xs">🎛️ 開啟即時監控</button>
+          </div>
+          <div class="pinout-table-wrap">
+            <table class="pinout-table">
+              <thead>
+                <tr>
+                  <th>元件</th>
+                  <th>標號 / GPIO</th>
+                  <th>即時數值 / 狀態</th>
+                </tr>
+              </thead>
+              <tbody id="inputPinoutBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="io-section">
+          <div class="io-section-header">
+            <span>📤 Output 輸出腳位（點按網頁按鈕，人眼/耳確認）</span>
+            <button id="allOffBtn" type="button" class="btn-ghost btn-xs">🛑 全部關閉</button>
+          </div>
+          <div class="pinout-table-wrap">
+            <table class="pinout-table">
+              <thead>
+                <tr>
+                  <th>元件</th>
+                  <th>標號 / GPIO</th>
+                  <th>實測 / 操作</th>
+                </tr>
+              </thead>
+              <tbody id="outputPinoutBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel right-panel">
+      <div class="panel-header">
+        <h2>2. 程式碼預覽與燒錄 (<code class="inline-code">main.py</code>)</h2>
+        <div class="header-actions">
+          <span class="badge badge-oled hidden" id="oledBadge">自動附帶 ssd1306.py</span>
+          <button id="copyCodeBtn" type="button" class="btn-ghost">複製</button>
+        </div>
+      </div>
+
+      <textarea
+        id="codeEditor"
+        class="code-editor"
+        spellcheck="false"
+        placeholder="# AI 產生的 MicroPython 程式碼會顯示在這裡，您也可以直接手動修改..."
+      ></textarea>
+
+      <div class="cost-bar" id="costBar">尚未產生程式碼</div>
+
+      <div class="action-row">
+        <button id="uploadBtn" type="button" class="btn-success">🚀 上傳並執行 (Upload to ESP32)</button>
+        <button id="readSerialBtn" type="button" class="btn-secondary">📡 讀取序列埠</button>
+        <button id="fixErrorBtn" type="button" class="btn-warn" disabled>🛠️ AI 自動除錯</button>
+        <button id="saveProgramBtn" type="button" class="btn-secondary" disabled>💾 保留到資料夾</button>
+      </div>
+
+      <details class="pinout-card" id="savedProgramsCard">
+        <summary>📂 已保留的程式資料夾 (<span id="savedCount">0</span>)</summary>
+        <div id="savedProgramsList" class="saved-programs-list">尚未保留任何程式</div>
+      </details>
+
+      <div class="console-header">
+        <span>上傳紀錄 &amp; ESP32 序列埠輸出</span>
+        <button id="clearLogBtn" type="button" class="btn-ghost">清除</button>
+      </div>
+      <pre id="consoleOutput" class="console-output">等待操作...</pre>
+    </section>
+  </main>
+
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle">⚙️ 系統與 API Key 設定</h2>
+        <button id="closeSettingsBtn" type="button" class="btn-ghost" aria-label="關閉設定">✕</button>
+      </div>
+      <p class="modal-desc">
+        請在此輸入您自己的 OpenAI API Key。金鑰只會寫入您本機專案的 <code>.env</code> 檔案（已透過 <code>.gitignore</code> 排除，不會上傳到 GitHub），確保專案公開後不會外洩您的金鑰或被刷爆額度。
+      </p>
+      <div class="settings-status-banner" id="settingsStatusBanner">目前狀態：檢查中...</div>
+      <div class="field-group">
+        <label for="settingsApiKeyInput">OpenAI API Key</label>
+        <div class="input-with-btn">
+          <input id="settingsApiKeyInput" type="password" placeholder="sk-..." autocomplete="off" />
+          <button id="toggleSettingsKeyBtn" type="button" class="btn-ghost">顯示</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="testOpenaiModalBtn" type="button" class="btn-secondary">🔌 測試連線</button>
+        <button id="saveSettingsBtn" type="button" class="btn-primary">💾 儲存到 .env</button>
+        <button id="clearSettingsBtn" type="button" class="btn-warn">🗑️ 清除 .env 金鑰</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

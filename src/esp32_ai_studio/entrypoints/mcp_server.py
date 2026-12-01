@@ -107,7 +107,10 @@ def mcp_lifespan(server: MCPServer[Any]) -> Callable[[FastAPI], contextlib.Abstr
 
 
 def main() -> None:
-    """Run the MCP server over stdio (`uv run esp32-ai-studio-mcp`); logs go to stderr / DATA_DIR, never stdout."""
+    """Run the MCP server over stdio (`uv run esp32-ai-studio-mcp`).
+
+    Logs go to stderr / DATA_DIR, never stdout.
+    """
     config = load_config()
     setup_logging(config.log_level, config.logs_dir if config.log_to_file else None)
     logger.info("mcp stdio server starting env=%s", config.app_env)
