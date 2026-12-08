@@ -13,3 +13,4 @@
 
 | ISSUE | 狀態 | 標題 | 現象 | 程式與測試 |
 |---|---|---|---|---|
+| [ISSUE-001](001-gpt5-reasoning-empty-content.md) | 🔴 未解決 (Open) | GPT-5/o3 models returned empty content when max_completion_tokens=2500 was exhausted by reasoning | - | TODO |

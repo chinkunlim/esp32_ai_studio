@@ -12,3 +12,4 @@
 
 | ADR | 標題 | 狀態 | 日期 | 相關程式 |
 |---|---|---|---|---|
+| [ADR-001](001-fastapi-mpremote-studio.md) | Use FastAPI + mpremote + Protocol DI for ESP32 AI Studio | Accepted | 2026-12-08 | TODO |
