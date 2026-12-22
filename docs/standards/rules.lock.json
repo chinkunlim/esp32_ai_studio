@@ -121,18 +121,18 @@
   },
   "RULE-CODE-002": {
     "file": "docs/standards/coding/comments.md",
-    "manual": true,
-    "len": 82
+    "manual": false,
+    "len": 98
   },
   "RULE-CODE-003": {
     "file": "docs/standards/coding/comments.md",
-    "manual": true,
-    "len": 45
+    "manual": false,
+    "len": 65
   },
   "RULE-CODE-004": {
     "file": "docs/standards/coding/comments.md",
-    "manual": true,
-    "len": 97
+    "manual": false,
+    "len": 108
   },
   "RULE-CODE-005": {
     "file": "docs/standards/coding/comments.md",
@@ -141,8 +141,8 @@
   },
   "RULE-CODE-006": {
     "file": "docs/standards/coding/comments.md",
-    "manual": true,
-    "len": 48
+    "manual": false,
+    "len": 72
   },
   "RULE-CODE-007": {
     "file": "docs/standards/coding/comments.md",
@@ -221,8 +221,8 @@
   },
   "RULE-CODE-028": {
     "file": "docs/standards/coding/principles.md",
-    "manual": true,
-    "len": 74
+    "manual": false,
+    "len": 87
   },
   "RULE-CODE-029": {
     "file": "docs/standards/coding/principles.md",
@@ -241,8 +241,8 @@
   },
   "RULE-CODE-032": {
     "file": "docs/standards/coding/principles.md",
-    "manual": true,
-    "len": 75
+    "manual": false,
+    "len": 87
   },
   "RULE-CODE-033": {
     "file": "docs/standards/coding/principles.md",
@@ -346,8 +346,8 @@
   },
   "RULE-CODE-071": {
     "file": "docs/standards/coding/observability.md",
-    "manual": true,
-    "len": 88
+    "manual": false,
+    "len": 109
   },
   "RULE-CODE-072": {
     "file": "docs/standards/coding/observability.md",
@@ -541,13 +541,13 @@
   },
   "RULE-CORE-003": {
     "file": "AGENTS.md",
-    "manual": true,
-    "len": 52
+    "manual": false,
+    "len": 113
   },
   "RULE-CORE-004": {
     "file": "AGENTS.md",
-    "manual": true,
-    "len": 56
+    "manual": false,
+    "len": 179
   },
   "RULE-CORE-005": {
     "file": "AGENTS.md",
@@ -601,8 +601,8 @@
   },
   "RULE-CORE-015": {
     "file": "AGENTS.md",
-    "manual": true,
-    "len": 32
+    "manual": false,
+    "len": 104
   },
   "RULE-CORE-016": {
     "file": "AGENTS.md",
@@ -677,7 +677,7 @@
   "RULE-DOCS-010": {
     "file": "docs/standards/STANDARDS.md",
     "manual": false,
-    "len": 170
+    "len": 219
   },
   "RULE-ENV-001": {
     "file": "docs/standards/env/data_dir_layout.md",
@@ -787,7 +787,7 @@
   "RULE-GIT-004": {
     "file": "docs/standards/GIT_AND_VERSIONING.md",
     "manual": false,
-    "len": 90
+    "len": 99
   },
   "RULE-GIT-005": {
     "file": "docs/standards/GIT_AND_VERSIONING.md",
@@ -866,8 +866,8 @@
   },
   "RULE-SEC-024": {
     "file": "docs/standards/security/owasp_top10.md",
-    "manual": true,
-    "len": 95
+    "manual": false,
+    "len": 110
   },
   "RULE-SEC-025": {
     "file": "docs/standards/security/owasp_top10.md",
@@ -936,8 +936,8 @@
   },
   "RULE-TEST-001": {
     "file": "docs/standards/testing/virtual_testing.md",
-    "manual": true,
-    "len": 55
+    "manual": false,
+    "len": 81
   },
   "RULE-TEST-002": {
     "file": "docs/standards/testing/virtual_testing.md",
@@ -1031,8 +1031,8 @@
   },
   "RULE-WEB-002": {
     "file": "docs/standards/web/fastapi_mcp.md",
-    "manual": true,
-    "len": 112
+    "manual": false,
+    "len": 132
   },
   "RULE-WEB-003": {
     "file": "docs/standards/web/fastapi_mcp.md",
@@ -1071,8 +1071,8 @@
   },
   "RULE-WEB-010": {
     "file": "docs/standards/web/fastapi_mcp.md",
-    "manual": true,
-    "len": 102
+    "manual": false,
+    "len": 130
   },
   "RULE-WEB-011": {
     "file": "docs/standards/web/fastapi_mcp.md",
@@ -1096,8 +1096,8 @@
   },
   "RULE-WEB-023": {
     "file": "docs/standards/web/fastapi_mcp.md",
-    "manual": true,
-    "len": 76
+    "manual": false,
+    "len": 101
   },
   "RULE-WEB-024": {
     "file": "docs/standards/web/fastapi_mcp.md",
@@ -1116,8 +1116,8 @@
   },
   "RULE-WEB-032": {
     "file": "docs/standards/web/fastapi_mcp.md",
-    "manual": true,
-    "len": 73
+    "manual": false,
+    "len": 154
   },
   "RULE-WEB-033": {
     "file": "docs/standards/web/fastapi_mcp.md",
@@ -1126,8 +1126,8 @@
   },
   "RULE-WEB-034": {
     "file": "docs/standards/web/fastapi_mcp.md",
-    "manual": true,
-    "len": 48
+    "manual": false,
+    "len": 71
   },
   "RULE-WEB-035": {
     "file": "docs/standards/web/fastapi_mcp.md",

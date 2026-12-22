@@ -47,6 +47,7 @@ from project_config import (  # noqa: E402
     resolve_agent_identity,
 )
 from changelog_fragments import FRAGMENT_DIR, TEMPLATE, write_fragment  # noqa: E402
+import messages  # noqa: E402
 
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 GENERATED_FILES = ("AGENTS.md", "docs/architecture/PROJECT_TREE.md")
@@ -360,12 +361,12 @@ def record_gate_block(plan: CommitPlan, changes: list[tuple[str, str]]) -> bool:
     problems = record_gate.commit_problems("\n".join([plan.summary, *plan.trailers]), plan.commit_type, changes, diffs)
     if not problems:
         return False
-    print("❌ 沒有 commit：" + "；".join(problems) + "。", file=sys.stderr)
+    print(messages.t("commit.blocked", ROOT, problems="；".join(problems)), file=sys.stderr)
     if any(p.startswith("修正") for p in problems):
-        print('   補紀錄：agentctl issue new <slug> --title "…" --symptom … --cause … --fix … --test …，再在訊息加 ISSUE-NNN（或一起提交）', file=sys.stderr)
-        print('   真的不需要（錯字、措辭、只改測試）：加 --no-issue "原因"（會留在 commit 的 No-Issue: 欄位）', file=sys.stderr)
+        print(messages.t("commit.issue_hint", ROOT), file=sys.stderr)
+        print(messages.t("commit.no_issue_hint", ROOT), file=sys.stderr)
     if any(p.startswith("決策") for p in problems):
-        print('   補紀錄：agentctl adr new <slug> --title "…"，再在訊息加 ADR-NNN；或加 --no-adr "原因"（例如安全性小版本升級）', file=sys.stderr)
+        print(messages.t("commit.adr_hint", ROOT), file=sys.stderr)
     return True
 
 
@@ -384,10 +385,10 @@ def foreign_files_block(agent: str, changes: list[tuple[str, str]]) -> bool:
     conflicts = collab.foreign_in_progress_files(ROOT, agent, [path for _, path in changes])
     if not conflicts:
         return False
-    print("❌ 這些未提交的檔案屬於其他 Agent 進行中的任務，沒有 commit（避免提交別人做到一半的修改）：", file=sys.stderr)
+    print(messages.t("commit.foreign_files", ROOT), file=sys.stderr)
     for task_id, owner, rel in conflicts[:10]:
         print(f"   • {task_id} (@{owner}) ➔ {rel}", file=sys.stderr)
-    print("💡 只提交自己的檔案：agentctl commit --paths <檔案…>（或 --task TASK-NNN）；確認已接手才加 --force-all。", file=sys.stderr)
+    print(messages.t("commit.foreign_hint", ROOT), file=sys.stderr)
     return True
 
 
@@ -456,7 +457,7 @@ def stage_scan_commit(plan: CommitPlan, to_stage: list[str], snapshot: FileSnaps
     if add.returncode == 0:
         hits = scan_secrets_in_diff(run_git(["diff", "--cached", "--", *staged], check=False))
         if hits:
-            print("🚨 [SECURITY BLOCK] 偵測到疑似敏感金鑰，已中止 Commit：\n  - " + "\n  - ".join(hits), file=sys.stderr)
+            print(messages.t("commit.secret_block", ROOT, hits="\n  - ".join(hits)), file=sys.stderr)
             add = subprocess.CompletedProcess(args=[], returncode=1, stderr="")
     result = add if add.returncode != 0 else subprocess.run(
         ["git", "commit", "-m", build_commit_message(plan)], cwd=ROOT, text=True, capture_output=True
@@ -464,9 +465,9 @@ def stage_scan_commit(plan: CommitPlan, to_stage: list[str], snapshot: FileSnaps
     if result.returncode != 0:
         unstage(staged)
         snapshot.restore()
-        print(f"❌ Commit 未完成，已還原本工具修改的檔案。\n{(result.stderr or '') + (getattr(result, 'stdout', '') or '')}", file=sys.stderr)
+        print(messages.t("commit.failed_restored", ROOT, output=(result.stderr or "") + (getattr(result, "stdout", "") or "")), file=sys.stderr)
         return 1
-    print(f"✅ 已完成本機 Git Commit: [{run_git(['rev-parse', '--short', 'HEAD'])}] {plan.summary}")
+    print(messages.t("commit.done", ROOT, sha=run_git(['rev-parse', '--short', 'HEAD']), summary=plan.summary))
     return 0
 
 
@@ -480,7 +481,7 @@ def warn_if_not_english(message: str) -> None:
         message: Commit subject given with `-m`.
     """
     if CJK_RE.search(message):
-        print("⚠️ Commit 訊息請使用英文（例如 `feat(services): add pricing module`）；文件內容可以用中文。", file=sys.stderr)
+        print(messages.t("commit.english", ROOT), file=sys.stderr)
 
 
 def push_with_permission() -> None:
@@ -511,7 +512,7 @@ def push_then_wait(wait_ci: bool) -> int:
         0 when pushed (and CI passed when waited for), otherwise the CI exit code.
     """
     push_with_permission()
-    print("🚀 已推送至遠端儲存庫 (git push)。")
+    print(messages.t("commit.pushed", ROOT))
     return wait_for_ci() if wait_ci else 0
 
 
@@ -538,18 +539,18 @@ def print_push_reminder(version: str, closeout: bool, threshold: int) -> None:
     unpushed, has_upstream = get_unpushed_commits()
     remote = run_git(["remote", "get-url", "origin"], check=False)
     if closeout:
-        print("\n" + "=" * 64 + "\n🏁 【結束對話收尾報告 (Session Closeout Report)】\n" + "=" * 64)
-        print(f"📌 目前版本       : v{version}")
-        print(f"🌐 遠端儲存庫     : {remote or '尚未設定 (git remote add origin <URL>)'}")
-        print(f"📦 未推送 Commit  : 共 {len(unpushed)} 個" + ("" if has_upstream else " (尚未綁定遠端分支)"))
+        print("\n" + "=" * 64 + "\n" + messages.t("commit.closeout_title", ROOT) + "\n" + "=" * 64)
+        print(messages.t("commit.closeout_version", ROOT, version=version))
+        print(messages.t("commit.closeout_remote", ROOT, remote=remote) if remote else messages.t("commit.closeout_no_remote", ROOT))
+        print(messages.t("commit.closeout_unpushed", ROOT, count=len(unpushed)) + ("" if has_upstream else messages.t("commit.closeout_no_upstream", ROOT)))
         for c in unpushed[:10]:
             print(f"   • {c}")
         if unpushed:
-            print(f"💡 [AI AGENT 行動指令] 請詢問使用者：目前累積 {len(unpushed)} 個未推送 Commit，是否要推送到 GitHub？")
+            print(messages.t("commit.closeout_ask_push", ROOT, count=len(unpushed)))
         print("=" * 64)
         return
     if len(unpushed) >= threshold:
-        print(f"\n💡 [GITHUB PUSH REMINDER] 本機已累積 {len(unpushed)} 個未推送 Commit (閾值: {threshold})，請詢問使用者是否要 `git push`。")
+        print(messages.t("commit.push_reminder", ROOT, count=len(unpushed), threshold=threshold))
 
 
 def build_plan(args: argparse.Namespace, config: dict, changes: list[tuple[str, str]]) -> CommitPlan:
@@ -665,8 +666,11 @@ def reminder_lines(plan: CommitPlan, paths: list[str]) -> list[str]:
     import adr_links  # noqa: E402
     import path_rules  # noqa: E402
 
+    import record_gate  # noqa: E402
+
     lines = adr_links.hint_lines(ROOT, paths) + path_rules.hint_lines(ROOT, load_config(ROOT), paths)  # SPEC-010 R7
-    return lines  # the fix → ISSUE reminder became a check (SPEC-012, record_gate_block)
+    split = record_gate.split_hint(plan.commit_type, "\n".join([plan.summary, *plan.trailers]))  # R-15
+    return lines + ([split] if split else [])  # the fix → ISSUE reminder became a check (SPEC-012, record_gate_block)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -713,17 +717,17 @@ def _handle_no_changes(args: argparse.Namespace, config: dict, threshold: int) -
     Returns:
         Process exit code (0 on success, 1 when `--push` fails due to missing upstream).
     """
-    print("ℹ️ 指定範圍內沒有未提交的變更。")
+    print(messages.t("commit.nothing", ROOT))
     if args.push:
         unpushed, has_upstream = get_unpushed_commits()
         if not has_upstream:
-            print("⚠️ 這個分支沒有遠端分支（upstream），無法推送。", file=sys.stderr)
+            print(messages.t("commit.no_upstream", ROOT), file=sys.stderr)
             return 1
         if unpushed:
-            print(f"📦 推送 {len(unpushed)} 個既有的本機 Commit。")
+            print(messages.t("commit.push_existing", ROOT, count=len(unpushed)))
             return push_then_wait(args.wait_ci)
         else:
-            print("✅ 遠端分支已是最新，無須推送。")
+            print(messages.t("commit.up_to_date", ROOT))
         return 0
     if args.closeout:
         print_push_reminder(read_version(ROOT, config), True, threshold)
@@ -756,20 +760,23 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if not agent_mode():
         print("=" * 64)
-        print(f"🤖 執行 Agent : {plan.agent}" + (f" ({plan.model})" if plan.model else ""))
-        print(f"📦 目前版本  : v{plan.version}（CHANGELOG: {'略過' if plan.bump == 'none' else 'changelog.d 片段'}）")
-        print(f"📝 Commit 標題: {plan.summary}")
-        print(f"📂 提交檔案  : {len(changes)} 個")
+        print(messages.t("commit.plan_agent", ROOT, agent=plan.agent) + (f" ({plan.model})" if plan.model else ""))
+        print(messages.t("commit.plan_version_skip", ROOT, version=plan.version) if plan.bump == "none" else messages.t("commit.plan_version", ROOT, version=plan.version))
+        print(messages.t("commit.plan_title", ROOT, summary=plan.summary))
+        print(messages.t("commit.plan_files", ROOT, count=len(changes)))
         print("=" * 64)
     if refreshed:
-        print(f"🔄 已自動更新產生的檔案並一起提交：{', '.join(refreshed)}")
+        print(messages.t("commit.refreshed", ROOT, files=", ".join(refreshed)))
     for line in reminder_lines(plan, [path for _, path in changes]):
         print(line)
     if args.dry_run:
         return 0
 
     snapshot = FileSnapshot()
-    extra = update_changelog(plan, snapshot) + refresh_handoff_board(plan.agent, snapshot)
+    extra = update_changelog(plan, snapshot)
+    if f"{FRAGMENT_DIR}/{TEMPLATE}" in extra:  # a new changelog.d: the tree refreshed above does not list it yet (ISSUE-042)
+        extra += [p for p in refresh_generated_docs() if p not in extra]
+    extra += refresh_handoff_board(plan.agent, snapshot)
     rc = stage_scan_commit(plan, [p for _, p in changes] + extra, snapshot)
     if rc != 0:
         return rc

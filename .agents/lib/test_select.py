@@ -158,7 +158,8 @@ def _import_users(root: Path, changed: list[str]) -> set[str]:
         for name in _imports(path):
             for target in by_name.get(name, set()):  # `pkg.services.a`, or a script's bare name (`import finish`)
                 users.setdefault(target, set()).add(rel)
-    seen, queue = set(), [c for c in changed if c.endswith(".py")]
+    seen: set[str] = set()
+    queue = [c for c in changed if c.endswith(".py")]
     while queue:
         current = queue.pop()
         for user in users.get(current, set()) - seen:
@@ -246,8 +247,7 @@ def select_tests(root: Path, files: list[str], graphify: str | None = None, runn
         return Selection(None, "full", f"改到框架核心或依賴設定（{', '.join(core[:3])}），跑全部測試", total)
     code = [f for f in files if Path(f).suffix in CODE_SUFFIXES and not f.startswith("tests/")]
     mode, users = "import", _import_users(root, code)
-    has_graph = graphify and (root / "graphify-out" / "graph.json").is_file()
-    if has_graph and code:
+    if graphify and code and (root / "graphify-out" / "graph.json").is_file():
         via_graph = _graphify_users(root, code, graphify, runner)
         if via_graph is not None:
             mode, users = "graphify", users | via_graph
@@ -255,7 +255,7 @@ def select_tests(root: Path, files: list[str], graphify: str | None = None, runn
     selected = {m for m in map(_as_module, users | named | set(files)) if m}
     for rel in code:
         own = {m for m in map(_as_module, _import_users(root, [rel]) | _named_in_tests(root, [rel])) if m}
-        if mode == "graphify" and has_graph:
+        if mode == "graphify":  # only set when graphify answered
             own |= {m for m in map(_as_module, users) if m}
         if not own:
             return Selection(None, "full", f"{rel} 找不到相關的測試，跑全部測試", total)

@@ -61,6 +61,13 @@ CHECKS: dict[str, tuple[str, str]] = {
     "review_guard:webapp": ("RULE-WEB-002", "把 FastAPI() 移進 create_app(config, ...)"),
     "review_guard:mcp_confirm": ("RULE-WEB-023", "寫入類 MCP 工具加 `confirm: bool = False`，沒確認只回預覽"),
     "review_guard:migration": ("RULE-WEB-034", "還原對舊遷移檔的修改，改成新增一個 alembic revision"),
+    "review_guard:transaction": ("RULE-WEB-032", "改用 `with session_scope() as session:`；外部呼叫與長運算移到交易外"),
+    "review_guard:path_traversal": ("RULE-WEB-010", "檔案路徑先經過 `safe_resolve_under(root, rel)` 再回傳或開啟"),
+    "review_guard:log_secret": ("RULE-CODE-006", "log 不記金鑰、token、密碼；只記是否存在或末四碼"),
+    "review_guard:timeout": ("RULE-CODE-071", "HTTP 呼叫加 timeout=…，重試與輪詢加次數與總時間上限"),
+    "review_guard:offline_test": ("RULE-TEST-001", "單元測試改讀 tests/fixtures/ 的樣本；需要網路的測試移到 tests/e2e/"),
+    "review_guard:raises": ("RULE-CODE-003", "在 docstring 加 Raises:，寫明例外型別與觸發條件"),
+    "check:typecheck": ("RULE-CODE-002", "補上參數與回傳值的型別註記，執行 [commands] typecheck（mypy --strict）"),
     "ruff:except": ("RULE-CODE-032", "捕捉具體的例外，記 WARNING／ERROR 後上拋或回傳明確失敗，不要 except: pass"),
     "ruff:print": ("RULE-CODE-004", "改用模組 logger；只有 entrypoints 可以 print"),
     "ruff:private": ("RULE-CODE-028", "改呼叫公開介面，或把需要的函式改成公開並寫說明"),
@@ -83,6 +90,8 @@ PREFIX_TO_CHECK: dict[str, str] = {
     "[Project Rule]": "review_guard:project_rule", "[Credential]": "review_guard:credentials",
     "[Config]": "review_guard:config", "[Except]": "review_guard:except", "[Debt]": "review_guard:debt", "[AtomicWrite]": "review_guard:atomic_write", "語法錯誤": "review_guard:syntax",
     "[WebApp]": "review_guard:webapp", "[McpConfirm]": "review_guard:mcp_confirm", "[Migration]": "review_guard:migration",
+    "[Transaction]": "review_guard:transaction", "[PathTraversal]": "review_guard:path_traversal", "[LogSecret]": "review_guard:log_secret",
+    "[Timeout]": "review_guard:timeout", "[OfflineTest]": "review_guard:offline_test", "[Raises]": "review_guard:raises",
 }
 
 

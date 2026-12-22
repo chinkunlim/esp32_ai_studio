@@ -10,6 +10,7 @@ Sub-commands:
     status    Handoff board, last handoff (goal / next step), recent summaries, uncommitted changes.
     pause     Leaving mid-task ("去上課"): note it on the board + WIP commit, e.g. pause "class break"
     task      Task cards: create / claim / handoff / done / list   (agent_task.py)
+    quick     Small change, short flow: claim a feature card and print the four TDD steps, e.g. quick "Fix date display"
     commit    Attributed local commit + CHANGELOG fragment          (auto_commit.py)
     closeout  End-of-session: tests, session log, handoff, commit   (session-closeout skill)
     check     code-review-guard + layers + lint + type check + DB check + dependency check + tree (--evals: output quality)
@@ -95,6 +96,22 @@ FORWARDED = {
 }
 
 
+def msg(key: str, **values: object) -> str:
+    """A framework message in the project's language (SPEC-017).
+
+    Args:
+        key: Message key in `.agents/lib/messages.py`.
+        **values: Values for the message's fields.
+
+    Returns:
+        The message text.
+    """
+    sys.path.insert(0, str(FW / "lib"))
+    import messages  # noqa: E402
+
+    return messages.t(key, ROOT, **values)
+
+
 def run_script(script: Path, args: list[str]) -> int:
     """Run a framework script with the current Python interpreter.
 
@@ -106,7 +123,7 @@ def run_script(script: Path, args: list[str]) -> int:
         The script's exit code (1 when the script is not installed).
     """
     if not script.exists():
-        print(f"❌ 找不到 {script.relative_to(ROOT)}（此專案可能未安裝該 skill / 腳本）", file=sys.stderr)
+        print(msg("agentctl.script_missing", script=script.relative_to(ROOT)), file=sys.stderr)
         return 1
     return subprocess.run([sys.executable, str(script), *args], cwd=ROOT, check=False).returncode
 
@@ -115,7 +132,7 @@ def print_board() -> None:
     """Print the live section of `.agents/handoff/LATEST.md`."""
     handoff = ROOT / ".agents" / "handoff" / "LATEST.md"
     if not handoff.exists():
-        print("（尚無交接看板 .agents/handoff/LATEST.md）")
+        print(msg("status.no_board"))
         return
     text = handoff.read_text(encoding="utf-8")
     live = text.split(LIVE_START, 1)[-1].split(LIVE_END, 1)[0] if LIVE_START in text else text[:1500]
@@ -129,7 +146,7 @@ def print_last_handoff() -> None:
     timeline = text.split(LIVE_END, 1)[-1]
     entries = [e for e in timeline.split("\n### ")[1:] if e.strip()]
     if entries:
-        print("\n### 🕘 上一次的交接紀錄（目標、下一步）\n")
+        print(msg("status.last_handoff"))
         print("### " + entries[0].strip())
 
 
@@ -158,15 +175,15 @@ def print_recent_sessions(limit: int = 3) -> None:
     """
     folder = ROOT / ".agents" / "conversations"
     logs = sorted(folder.glob("*-summary.md"), reverse=True)[:limit] if folder.exists() else []
-    print("\n### 🗂️ 最近的對話摘要（本機）")
+    print(msg("status.recent_sessions"))
     for p in logs:
         print(f"- {p.relative_to(ROOT).as_posix()}")
     if logs:
         next_steps = section_of(logs[0].read_text(encoding="utf-8"), "下一步")
         if next_steps:
-            print(f"\n最新摘要的「下一步」：\n{next_steps}")
+            print(msg("status.latest_next", steps=next_steps))
     else:
-        print("- (這台電腦尚無；其他電腦的進度請看上方交接看板)")
+        print(msg("status.no_sessions"))
 
 
 def head_commit() -> str:
@@ -184,7 +201,7 @@ def print_git_summary() -> None:
     branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
     changed = len([ln for ln in status.splitlines() if ln.strip()])
-    print(f"\n### 🌿 Git：分支 `{branch or '-'}`，最新 `{head_commit()}`，未提交檔案 {changed} 個")
+    print(msg("status.git_line", branch=branch or "-", head=head_commit(), changed=changed))
 
 
 def framework_version() -> str:
@@ -334,18 +351,18 @@ def print_brief() -> None:
     data = status_data()
     branch, changed, tasks = data["branch"], data["uncommitted"], data["tasks"]
     print(f"# {ROOT.name} — status (framework v{data['framework_version']})")
-    print(f"分支 `{branch or '-'}`（最新 `{data['head'][:60]}`），未提交 {changed} 個檔案")
+    print(msg("status.brief_git", branch=branch or "-", head=data["head"][:60], changed=changed))
     for line in unfinished_lines(changed):  # SPEC-011 R12: whose files, and an unclosed last session
         print(line)
-    print(f"進行中／待處理任務 {len(tasks)} 張" + ("：" if tasks else ""))
+    print(msg("status.brief_tasks", count=len(tasks)) + (msg("status.brief_tasks_colon") if tasks else ""))
     for task in tasks[:8]:
         print(f"- {task.get('id')} `{task.get('status')}` {task.get('title', '')[:80]}")
     waiting = sum(1 for t in tasks if t.get("status") == "waiting_user")
     if waiting:
-        print(f"等你驗收：{waiting} 張")
+        print(msg("status.waiting_user", count=waiting))
     step = data["next_step"]
     if step:
-        print(f"上次的下一步：{step}")
+        print(msg("status.next_step", step=step))
     fb = feedback_backlog()
     if fb:
         print(fb)
@@ -355,7 +372,7 @@ def print_brief() -> None:
     stale = graph_staleness()
     if stale:
         print(stale)
-    print("完整狀態：agentctl status；說法對照：agentctl help")
+    print(msg("status.more"))
 
 
 def cmd_status(brief: bool = False, as_json: bool = False) -> int:
@@ -380,7 +397,7 @@ def cmd_status(brief: bool = False, as_json: bool = False) -> int:
     print_last_handoff()
     print_recent_sessions()
     print_git_summary()
-    print("\n👉 接手：agentctl task claim TASK-NNN --agent <名字>；新工作：agentctl task create \"標題\" --agent <名字>")
+    print(msg("status.claim_hint"))
     return 0
 
 
@@ -410,8 +427,7 @@ def cmd_pause(args: list[str]) -> int:
     if rc != 0:
         # Unfinished code may not pass the pre-commit checks yet; nothing is lost because the
         # work and the board note stay in this folder (agents take turns on the same machine).
-        print("⏸️ 未完成的程式還沒通過檢查，所以這次沒有 commit；改動與交接看板的紀錄都保留在工作區。"
-              "回來後 `agentctl status` 會列出未提交的檔案，補齊後再 commit。")
+        print(msg("pause.not_committed"))
     return 0
 
 
@@ -487,6 +503,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_script(SCRIPTS / "state_cmd.py", [command, *rest])
     if command in FORWARDED:
         return run_script(FORWARDED[command][0], rest)
+    if command == "quick":  # ROADMAP R-11: the short flow for small changes
+        return run_script(SCRIPTS / "agent_task.py", ["quick", *rest])
     if command == "check":
         return cmd_check(rest)
     if command in ("docs", "help"):  # SPEC-003 R8.6, R8.13, R8.14, R8.26
@@ -499,7 +517,7 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_sync(rest)
     if command == "pause":
         return cmd_pause(rest)
-    print(f"❌ 未知的子指令：{command}", file=sys.stderr)
+    print(msg("agentctl.unknown_command", command=command), file=sys.stderr)
     print_help()
     return 2
 

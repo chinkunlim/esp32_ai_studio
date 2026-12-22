@@ -73,6 +73,9 @@ def units(start: str, top: str) -> list[str]:
 
         Args:
             item: A suite or a test case.
+
+        Raises:
+            RuntimeError: When a test module cannot be loaded.
         """
         if isinstance(item, unittest.TestSuite):
             for child in item:
@@ -138,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         0 when every class passed, 1 otherwise.
     """
     parser = argparse.ArgumentParser(description="平行執行 unittest（每個測試類別一個程序），結果彙總成一份")
-    parser.add_argument("--jobs", type=int, default=0, help="同時幾個程序（預設：CPU 數）")
+    parser.add_argument("--jobs", type=int, default=0, help="同時幾個程序（預設：CPU 數減 2，至少 1）")
     parser.add_argument("--start", default="tests", help="探索的起始資料夾")
     parser.add_argument("--top", default=".", help="import 的根目錄")
     args = parser.parse_args(argv)
@@ -149,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, ImportError) as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1
-    jobs = args.jobs or os.cpu_count() or 2
+    jobs = args.jobs or max(1, (os.cpu_count() or 2) - 2)  # leave two CPUs for the editor and agents (R-19)
     started = time.monotonic()
     results = run_all(found, jobs, cwd)
     failed = [r for r in results if r.code != 0]

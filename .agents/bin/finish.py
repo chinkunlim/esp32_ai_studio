@@ -355,6 +355,9 @@ def release(config: dict, bump: str) -> str:
 
     Returns:
         The new version tag such as `v0.2.0`.
+
+    Raises:
+        release_tools.ReleaseError: When the fragments are malformed or the version files were not all updated (nothing is committed).
     """
     changelog_file = ROOT / "CHANGELOG.md"
     text = changelog_file.read_text(encoding="utf-8") if changelog_file.exists() else "# Changelog\n"

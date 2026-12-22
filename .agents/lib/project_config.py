@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 CONFIG_RELATIVE_PATH = Path(".agents") / "project.toml"
-FRAMEWORK_VERSION = "3.14.3"
+FRAMEWORK_VERSION = "3.17.0"
 # ruff rules new projects enable so the tool, not the agent's memory, enforces them (SPEC-010 R1)
 RUFF_RULES = ("E", "F", "W", "I", "B", "BLE001", "S110", "S112", "E722", "DTZ", "T20", "SLF001",
               "S105", "S106", "S107", "S301", "S506", "S602", "S608")
@@ -37,7 +37,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "framework": {"version": FRAMEWORK_VERSION},
     # visibility: "private" | "public" — public repos also block emails on push (SPEC-003 R2.8)
     # scale: "feature" | "module" | "system" — the project's baseline (ADR-006, SPEC-003 R0.1)
-    "project": {"name": "", "languages": [], "workspaces": [], "visibility": "private", "scale": "system"},
+    "project": {"name": "", "languages": [], "workspaces": [], "visibility": "private", "scale": "system", "language": "zh-TW"},
     # Licenses CI refuses (pip-licenses --partial-match); SPEC-003 R2.7
     "security": {"license_deny": ["AGPL"]},
     "architecture": {
@@ -71,7 +71,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # test_quick: fast subset for `agentctl check --tests --quick`; e2e: CI's parallel end-to-end job (SPEC-003 R3.4)
     "commands": {"test": "", "test_quick": "", "e2e": "", "lint": "", "typecheck": "", "dbcheck": "", "evals": ""},
     # coverage_min: whole-project percent CI requires (0 = report only); coverage_modules: {"src/x/services": 90}
-    "testing": {"coverage_min": 0, "coverage_modules": {},
+    # parallel_jobs: processes for `agentctl test --parallel` (0 = CPU count minus two, ROADMAP R-19)
+    "testing": {"coverage_min": 0, "coverage_modules": {}, "parallel_jobs": 0,
                 # Slow or tool-heavy tests run only by `agentctl check --extra` (SPEC-003 R6.4)
                 "optional": {"crud": False, "load": False, "security": False, "a11y": False, "visual": False, "commands": {}}},
     "skills": {"enabled": []},  # empty list = every skill installed in .agents/skills

@@ -134,7 +134,25 @@ def spec_done(ident: str, set_status: Callable[[str, str, str], str], plan_done:
                              cwd=ROOT, capture_output=True, text=True, check=False)
         lines.append(res.stdout.strip().splitlines()[0] if res.returncode == 0 and res.stdout.strip() else f"⚠️ {task_id} 沒有改成完成：{res.stderr.strip()[:120]}")
     logger.info("spec done %s", spec_id)
-    return lines
+    return lines + unrecorded_lines(ROOT)
+
+
+def unrecorded_lines(root: Path) -> list[str]:
+    """List fixes made during the work that still have no ISSUE, asking for one each (ROADMAP R-15).
+
+    Args:
+        root: Project root.
+
+    Returns:
+        Lines to print; empty when every fix since the latest tag has a record.
+    """
+    import record_gate  # noqa: E402
+
+    missing = record_gate.unrecorded_since_tag(root)
+    if not missing:
+        return []
+    return ["⚠️ 這段工作中有修正還沒有 ISSUE（實作中修掉的 bug 也各寫一份）："] + [f"   - {m}" for m in missing] + [
+        '   補紀錄：python3 scripts/agentctl.py issue new <slug> --symptom "…" --test "…"，在 ISSUE 裡寫上該 commit 的 SHA']
 
 
 def regression_problem(path: Path) -> str:

@@ -244,6 +244,28 @@ def detect_transcript(agent: str = "") -> Path | None:
     return next((p for p in (f() for f in finders) if p), None)
 
 
+def started_at(path: Path | None) -> str:
+    """Read when a conversation started: the first timestamp in its `.jsonl` transcript (ROADMAP R-21).
+
+    Args:
+        path: Transcript file, or None.
+
+    Returns:
+        ISO time such as `2026-12-22T09:00:00Z`, or "" when there is no transcript or no timestamp.
+    """
+    if not path or not path.is_file() or path.suffix != ".jsonl":
+        return ""
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            try:
+                stamp = str(json.loads(line).get("timestamp") or "")
+            except (ValueError, AttributeError):
+                continue
+            if stamp:
+                return stamp[:19] + "Z" if stamp.endswith("Z") or "." in stamp else stamp
+    return ""
+
+
 def read_transcript(source: Path | None, agent: str = "") -> tuple[str, str]:
     """Load a transcript from a file (any tool) or detect it automatically.
 

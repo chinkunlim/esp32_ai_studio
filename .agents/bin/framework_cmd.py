@@ -88,6 +88,9 @@ def launcher() -> ModuleType:
 
     Returns:
         The launcher module (its `main()` is not run).
+
+    Raises:
+        FileNotFoundError: When the project has no scripts/agentctl.py.
     """
     spec = importlib.util.spec_from_file_location("agentctl_launcher", ROOT / "scripts" / "agentctl.py")
     if spec is None or spec.loader is None:

@@ -7,7 +7,7 @@
 ## 規則
 
 - **RULE-CODE-070**：每個長工作記錄 `phase`（步驟）、`progress`（n／total）、`message`（給人看的一句話）、`heartbeat_at` 與 `expected_seconds`，每 5～15 秒更新一次；**等外部服務時也要更新**（等待本身就是進度）。[人工]
-- **RULE-CODE-071**：每個外部呼叫（HTTP、子程序、瀏覽器、檔案鎖）都有逾時；每個重試或輪詢迴圈都有次數上限、總時間上限與退避；同一輸入連續得到同一錯誤 N 次就停止並標 failed。[人工]
+- **RULE-CODE-071**：每個外部呼叫（HTTP、子程序、瀏覽器、檔案鎖）都有逾時；每個重試或輪詢迴圈都有次數上限、總時間上限與退避；同一輸入連續得到同一錯誤 N 次就停止並標 failed。[檢查：review_guard:timeout]
 - **RULE-CODE-072**：看門狗由單一排程器執行：超過 `max(3 × 更新間隔, 2 × expected_seconds)` 沒有心跳標 `stalled`；心跳在跳但進度與階段長時間不動、且相同訊息或錯誤一再重複時標 `looping`；判斷結果與理由記 WARNING。[人工]
 - **RULE-CODE-073**：log 每行帶時間（UTC）、等級、`run_id`、模組與函式；同時能串起 `request_id`、`job_id` 與業務 id；每個階段的開始與結束記 INFO（含經過時間與筆數），長等待每 30 秒記一行 `still waiting for <對象> (elapsed 90s, timeout 600s)`，重試記 `attempt=3/9`。[人工]
 - **RULE-CODE-074**：安全事件用固定名稱記錄（OWASP Logging Vocabulary：`authn_login_fail`、`authz_fail`、`input_validation_fail`、`excess_rate_limit_exceeded`、`sys_startup`…）；資料新增、修改、刪除、匯入匯出、還原、`confirm` 的 MCP 動作另外寫進只附加的稽核紀錄。[人工]

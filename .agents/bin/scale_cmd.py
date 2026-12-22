@@ -35,12 +35,26 @@ ROOT = FW.parent if (FW / "project.toml").is_file() else Path(os.environ.get("AG
 sys.path.insert(0, str(FW / "lib"))
 
 import roadmap  # noqa: E402
+from messages import t  # noqa: E402
 import scale as sc  # noqa: E402
 from changelog_fragments import write_fragment  # noqa: E402
 from project_config import load_config, resolve_agent_identity  # noqa: E402
 
 logger = logging.getLogger(__name__)
 ACTIVE = ("open", "in_progress", "handed_off", "waiting_user")
+
+
+def msg(key: str, **values: object) -> str:
+    """A framework message in the project's language (SPEC-017, ROADMAP R-10).
+
+    Args:
+        key: Message key in `.agents/lib/messages.py`.
+        **values: Values for the message's fields.
+
+    Returns:
+        The message text.
+    """
+    return t(key, ROOT, **values)
 
 
 def active_tasks(root: Path) -> list[dict]:
@@ -106,19 +120,19 @@ def print_downgrade(root: Path, config: dict, current: str, target: str) -> list
     for high, low in downgrade_steps(current, target):
         print(f"\n▶ {high} → {low}")
         relaxed = [p for p, (lvl, _t, _d) in sc.SCALE_FILES.items() if lvl == high and p not in kept_by_fact]
-        print("  從「錯誤」改為「建議」：" + (", ".join(relaxed) if relaxed else "（無）"))
+        print(msg("scale.relaxed", files=", ".join(relaxed) or msg("common.none")))
         docs = [d for d in sc.STALE_WHEN_BELOW.get(high, []) if (root / d).is_file()]
-        print("  不再由工具維護（加上過時提醒）：" + (", ".join(docs) if docs else "（無）"))
+        print(msg("scale.unmaintained", files=", ".join(docs) or msg("common.none")))
         stale += docs
-    print("\n🛡️ 依事實繼續生效的保護：")
+    print(msg("scale.kept_protections"))
     for name, why in sc.active_facts(root, config):
         print(f"  - {name}（{why}）")
-    print("📁 不刪除任何檔案；CI workflow 照常執行。")
+    print(msg("scale.no_delete"))
     tasks = active_tasks(root)
     if tasks:
-        print("📋 進行中的任務卡（維持建立時的級別驗收）：")
+        print(msg("scale.active_tasks"))
         for t in tasks:
-            print(f"  - {t.get('id')} {t.get('title')}（建立時 {t.get('scale_at_create', current)} 級）")
+            print(msg("scale.task_line", id=t.get("id"), title=t.get("title"), scale=t.get("scale_at_create", current)))
     return stale
 
 
@@ -145,7 +159,7 @@ def apply_change(root: Path, config: dict, current: str, target: str, reason: st
         ids = roadmap.append(root / sc.ROADMAP, plan["roadmap"], f"scale set {target} {date.today()}") if (root / sc.ROADMAP).is_file() else []
         for doc in plan["unmark"]:
             sc.clear_stale(root, doc)
-        print(f"✅ 已補上：{', '.join(written) or '（無）'}；ROADMAP 新增：{', '.join(ids) or '（無）'}")
+        print(msg("scale.added", files=", ".join(written) or msg("common.none"), items=", ".join(ids) or msg("common.none")))
         sc.record_baseline(root, config, target, "upgrade")
     else:
         for high, _low in downgrade_steps(current, target):
@@ -189,13 +203,13 @@ def cmd_show(root: Path, config: dict) -> int:
         0.
     """
     current = sc.project_scale(config)
-    print(f"📐 專案規模：{current}（可用：{'|'.join(sc.SCALES)}）")
+    print(msg("scale.current", scale=current, choices="|".join(sc.SCALES)))
     for path, why in sorted(sc.required_files(root, config, current).items()):
         print(f"  {'✅' if (root / path).exists() else '❌'} {path}（{why}）")
     higher = [p for p, (lvl, _t, _d) in sc.SCALE_FILES.items() if sc.rank(lvl) > sc.rank(current) and not (root / p).exists()]
     if higher:
-        print("  💡 更高級別才需要：" + ", ".join(higher))
-    print("🛡️ 依事實生效的保護：" + "；".join(n for n, _w in sc.active_facts(root, config)))
+        print(msg("scale.higher_only", files=", ".join(higher)))
+    print(msg("scale.protections", names="；".join(n for n, _w in sc.active_facts(root, config))))
     for h in sc.load_history(root)[-3:]:
         print(f"  🕘 {h['date']} {h['from']} → {h['to']}：{h.get('reason') or '-'}（{h.get('agent', '-')}）")
     return 0
@@ -214,11 +228,11 @@ def cmd_set(root: Path, config: dict, args: argparse.Namespace) -> int:
     """
     current, target = sc.project_scale(config), sc.validate(args.level)
     if target == current and not upgrade_plan(root, config, target)["add"]:
-        print(f"ℹ️ 專案規模已經是 {current}，必要檔案也都齊全。")
+        print(msg("scale.already", scale=current))
         return 0
     lowering = sc.rank(target) < sc.rank(current)
     if lowering and not args.reason.strip():
-        print(f'❌ 降級必須寫原因：agentctl scale set {target} --reason "<原因>"（R0.6）', file=sys.stderr)
+        print(msg("scale.reason_required", target=target), file=sys.stderr)
         return 2
     verb = "⬇️ 降級" if lowering else ("⬆️ 升級" if target != current else "🧩 補齊")
     print(f"{verb}：{current} → {target}{'' if args.yes else '（dry-run）'}")
@@ -226,19 +240,19 @@ def cmd_set(root: Path, config: dict, args: argparse.Namespace) -> int:
         print_downgrade(root, config, current, target)
     else:
         plan = upgrade_plan(root, config, target)
-        print("  補上範本（不覆蓋既有檔案）：" + (", ".join(plan["add"]) or "（無）"))
+        print(msg("scale.add_templates", files=", ".join(plan["add"]) or msg("common.none")))
         if target == "system":
-            print("  ARCHITECTURE.md 缺少時加上 OWASP Top 10 與 Twelve-Factor 對照兩節（只加不改）")
-        print("  ROADMAP 新增（核心）：" + ("；".join(t for _c, t in plan["roadmap"]) or "（無）"))
-        print("  既有文件的缺漏只列為「建議補」；升級後新增或修改的文件才是「必須修」。")
+            print(msg("scale.architecture_sections"))
+        print(msg("scale.roadmap_core", items="；".join(t for _c, t in plan["roadmap"]) or msg("common.none")))
+        print(msg("scale.existing_docs"))
         if plan["unmark"]:
-            print("  重新由工具維護（移除過時提醒，降級期間的建議請再檢查）：" + ", ".join(plan["unmark"]))
+            print(msg("scale.maintained_again", files=", ".join(plan["unmark"])))
     if not args.yes:
-        print(f"\n確認後執行：agentctl scale set {target}" + (f' --reason "{args.reason}"' if args.reason else "") + " --yes")
+        print(msg("scale.confirm", command=f"agentctl scale set {target}" + (f' --reason "{args.reason}"' if args.reason else "") + " --yes"))
         return 0
     agent = args.agent or resolve_agent_identity("", root=root)[0]
     apply_change(root, config, current, target, args.reason.strip(), agent)
-    print(f"✅ 專案規模已改為 {target}。")
+    print(msg("scale.changed", target=target))
     return 0
 
 
@@ -259,7 +273,7 @@ def cmd_check(root: Path, config: dict) -> int:
     for line in [*errors, *task_errors, *notes, *task_notes]:
         print(line)
     if not errors and not task_errors:
-        print(f"✅ 專案規模 {sc.project_scale(config)}：必要檔案齊全，任務卡的工作規模相符")
+        print(msg("scale.check_ok", scale=sc.project_scale(config)))
     return 1 if errors or task_errors else 0
 
 

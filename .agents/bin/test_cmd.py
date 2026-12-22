@@ -99,6 +99,21 @@ def project_python() -> list[str]:
     return ["uv", "run", "python"] if command.startswith("uv run") else [sys.executable]
 
 
+def parallel_jobs(asked: int, config: dict, cpus: int | None) -> int:
+    """Decide how many test processes run at once (ROADMAP R-19).
+
+    Args:
+        asked: `--parallel N` (0 when not given).
+        config: Project configuration; `[testing] parallel_jobs` overrides the default.
+        cpus: CPU count (None when unknown).
+
+    Returns:
+        The process count: `--parallel N`, else the configured value, else the CPU count minus two (at least one).
+    """
+    configured = int(config.get("testing", {}).get("parallel_jobs", 0) or 0)
+    return asked or configured or max(1, (cpus or 2) - 2)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Command-line entry point.
 
@@ -113,10 +128,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="輸出 JSON")
     parser.add_argument("--verbose", action="store_true", help="成功時也印完整輸出")
     parser.add_argument("--parallel", nargs="?", type=int, const=0, default=None, metavar="N",
-                        help="每個測試類別一個程序平行執行（N 預設 CPU 數；SPEC-011）")
+                        help="每個測試類別一個程序平行執行（N 預設 [testing] parallel_jobs，否則 CPU 數減 2；SPEC-011）")
     args = parser.parse_args(argv)
     if args.parallel is not None:
-        jobs = ["--jobs", str(args.parallel)] if args.parallel else []
+        jobs = ["--jobs", str(parallel_jobs(args.parallel, load_config(ROOT), os.cpu_count()))]
         return subprocess.run([*project_python(), str(FW / "bin" / "parallel_tests.py"), *jobs], cwd=ROOT, check=False).returncode
     result = run_tests(args.changed)
     if args.json:

@@ -21,10 +21,14 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 LOCK_NAME = "agentctl-records.lock"
 
-try:  # POSIX; on Windows the lock is a no-op and only the atomic rename protects the files
+try:  # POSIX
     import fcntl
 except ImportError:  # pragma: no cover - not on macOS/Linux
     fcntl = None  # type: ignore[assignment]
+try:  # Windows: a one-byte lock at the start of the lock file (ROADMAP R-18)
+    import msvcrt
+except ImportError:  # pragma: no cover - not on Windows
+    msvcrt = None  # type: ignore[assignment]
 
 
 def git_dir(root: Path, common: bool = False) -> Path:
@@ -78,10 +82,31 @@ def records_lock(root: Path) -> Iterator[None]:
     folder = git_dir(root, common=True)  # one lock for every worktree: numbers stay unique across them
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / LOCK_NAME, "a+", encoding="utf-8") as handle:
-        if fcntl is not None:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        _lock(handle, True)
         try:
             yield
         finally:
-            if fcntl is not None:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            _lock(handle, False)
+
+
+def _lock(handle, take: bool) -> None:
+    """Take or release the exclusive lock on an open lock file (fcntl on POSIX, msvcrt on Windows).
+
+    Args:
+        handle: The open lock file.
+        take: True to wait for and take the lock, False to release it.
+    """
+    if fcntl is not None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if take else fcntl.LOCK_UN)
+        return
+    if msvcrt is None:
+        return
+    handle.seek(0)
+    while True:
+        try:  # LK_LOCK retries for about ten seconds, then raises: keep waiting like flock does
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK if take else msvcrt.LK_UNLCK, 1)
+            return
+        except OSError:
+            if not take:
+                raise
+            logger.info("records lock still held by another process; waiting")

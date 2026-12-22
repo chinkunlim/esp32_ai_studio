@@ -73,6 +73,7 @@ esp32_ai_studio/
 │   │   ├── framework_install.py
 │   │   ├── gitleaks-base.toml
 │   │   ├── habits.py
+│   │   ├── messages.py
 │   │   ├── netcheck.py
 │   │   ├── optional_tests.py
 │   │   ├── path_rules.py
@@ -98,12 +99,14 @@ esp32_ai_studio/
 │   │   │   └── SKILL.md
 │   │   ├── api-adapter-scaffold/           # [Skill] 外部 API 防腐層產生器
 │   │   │   ├── scripts/
+│   │   │   │   ├── browser_templates.py
 │   │   │   │   └── scaffold_adapter.py
 │   │   │   └── SKILL.md
 │   │   ├── code-review-guard/              # [Skill] 註解、分層、秘密與函式大小靜態審查
 │   │   │   ├── references/
 │   │   │   │   └── checks_and_fixes.md
 │   │   │   ├── scripts/
+│   │   │   │   ├── guard_rules.py
 │   │   │   │   ├── guard_security.py
 │   │   │   │   ├── guard_web.py
 │   │   │   │   └── review_guard.py

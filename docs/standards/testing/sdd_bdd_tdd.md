@@ -39,6 +39,9 @@
 - **工作規模高於專案規模**：卡片照常建立，並提示 `agentctl scale set` 的 dry-run（不擋下）。
 
 ### `feature`：修 bug／內部重構（直接走 TDD）
+
+**最短流程**：`agentctl quick "<標題>" --agent <名字>` 建立並接手 feature 級任務卡，列出下面四步；不需要 SPEC 與計畫。改到 API、資料結構、MCP 或兩個以上模組時，`check` 的 `scale` 關卡會要求用 `task scope` 升級。
+
 1. **RED**：使用 `tdd-bugfix` 建立失敗測試與靜態 fixture，執行測試**親眼確認失敗**。
 2. **GREEN**：撰寫通過測試所需的最小實作，確認全套測試綠燈。
 3. **REFACTOR**：維持全綠下重構並通過 `code-review-guard`。

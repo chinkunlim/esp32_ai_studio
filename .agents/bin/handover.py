@@ -80,15 +80,47 @@ def snapshot(root: Path, agent: str, session: str, event: str) -> dict:
     status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=root, capture_output=True, text=True, check=False).stdout
     # not stripped: the first line's leading space is part of the two status columns
     changed = [line[3:].split(" -> ")[-1].strip('"') for line in status.splitlines() if line.strip()]
-    notes = {}
-    for card in collab.active_cards(root):
+    notes, goals, todos = {}, [], []
+    for card in in_progress_cards(root):  # every card, not only those with paths (R-20)
+        task = str(card.get("id"))
+        goals.append(f"{task}：{card.get('title', '')}")
         items = card.get("done_items")
         if isinstance(items, list) and items:
-            notes[str(card.get("id"))] = str(items[-1])
+            notes[task] = str(items[-1])
+        todo = card.get("todo_items") or ""
+        todo = "；".join(map(str, todo)) if isinstance(todo, list) else str(todo)
+        if todo.strip():
+            todos.append(f"{task}：{todo.strip()}")
+    import roadmap  # noqa: E402  (.agents/lib)
+
+    goals += [f"{item['id']}：{item['title']}" for item in roadmap.items(root / "docs" / "ROADMAP.md") if item["status"] == "進行中"]
+    today = datetime.now().strftime("%Y-%m-%d 00:00")
+    commits = [ln for ln in _git(root, "log", f"--since={today}", "--format=%h %s").splitlines() if ln][:10]
     stat = _git(root, "diff", "--shortstat", "HEAD")
     return {"agent": agent, "session": session, "event": event, "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "head": _git(root, "log", "-1", "--format=%h %s")[:100], "files": collab.group_by_task(root, changed),
-            "diffstat": stat, "notes": notes}
+            "diffstat": stat, "notes": notes, "goals": goals, "todos": todos, "commits": commits}
+
+
+def in_progress_cards(root: Path) -> list[dict]:
+    """Every in-progress task card, with or without paths (ROADMAP R-20).
+
+    Args:
+        root: Project root.
+
+    Returns:
+        Card dicts; unreadable cards are skipped with a warning.
+    """
+    cards = []
+    for path in sorted((root / ".agents" / "tasks").glob("TASK-*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            logger.warning("task card unreadable path=%s: %s", path.name, exc)
+            continue
+        if data.get("status") == "in_progress":
+            cards.append(data)
+    return cards
 
 
 def read_wip(root: Path) -> dict | None:
@@ -129,6 +161,10 @@ def summary_markdown(snap: dict, title: str) -> str:
     """
     lines = [f"# {title} — `{snap['agent']}` {snap['saved_at']}", "", f"- **最新 commit**：`{snap['head'] or '-'}`",
              f"- **未提交**：{snap['diffstat'] or '沒有'}", ""]
+    if snap.get("goals"):
+        lines += ["## 目標\n", *[f"- {goal}" for goal in snap["goals"]], ""]
+    if snap.get("commits"):
+        lines += ["## 今天的 commit\n", *[f"- `{c[:100]}`" for c in snap["commits"]], ""]
     if snap["files"]:
         lines.append("## 未完成的檔案（依任務卡）\n")
         for key, files in snap["files"].items():
@@ -138,7 +174,10 @@ def summary_markdown(snap: dict, title: str) -> str:
         lines.append("## 最後的任務筆記\n")
         lines += [f"- **{task}**：{note}" for task, note in snap["notes"].items()]
         lines.append("")
-    lines.append("## 下一步\n\n接手前先看上面的未完成檔案；確認後用 `agentctl commit --paths …` 提交，或 `agentctl task claim TASK-NNN` 接手。")
+    nexts = snap.get("todos") or [f"{task}（接著最後的筆記）：{note}" for task, note in snap["notes"].items()]
+    lines.append("## 下一步\n")
+    lines += [f"- {item}" for item in nexts]
+    lines.append(("\n" if nexts else "") + "接手前先看上面的未完成檔案；確認後用 `agentctl commit --paths …` 提交，或 `agentctl task claim TASK-NNN` 接手。")
     return "\n".join(lines) + "\n"
 
 

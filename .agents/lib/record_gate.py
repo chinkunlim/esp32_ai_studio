@@ -131,6 +131,22 @@ def commit_problems(message: str, commit_type: str, changes: list[tuple[str, str
     return problems
 
 
+def split_hint(commit_type: str, message: str) -> str:
+    """Suggest splitting a fix commit that names several ISSUEs (ROADMAP R-15).
+
+    Args:
+        commit_type: Conventional commit type.
+        message: Full commit message.
+
+    Returns:
+        A hint line, or "" when the commit is not a fix or names at most one ISSUE.
+    """
+    issues = sorted(set(re.findall(r"\bISSUE-\d{3}\b", message)))
+    if commit_type not in FIX_TYPES or len(issues) < 2:
+        return ""
+    return f"💡 這個 fix 修了 {len(issues)} 個 bug（{', '.join(issues)}）：一個 bug 一個 commit 比較好回溯與還原，能拆就拆開"
+
+
 def _git(root: Path, *args: str) -> str:
     """Run git and return its output ("" on failure).
 

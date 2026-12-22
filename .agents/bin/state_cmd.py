@@ -172,6 +172,9 @@ def set_status(kind_name: str, ident: str, value: str) -> str:
 
     Returns:
         A one-line result.
+
+    Raises:
+        StateError: When the record cannot take the new status (for example a missing regression test).
     """
     kind = KINDS[kind_name]
     text = status_value(kind_name, value)

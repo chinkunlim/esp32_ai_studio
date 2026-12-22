@@ -32,6 +32,7 @@ SCRIPTS = FW / "bin"
 SKILLS = ROOT / ".agents" / "skills"
 sys.path.insert(0, str(FW / "lib"))
 
+from messages import t  # noqa: E402
 from project_config import load_config, venv_moved  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -423,7 +424,8 @@ def main(argv: list[str] | None = None) -> int:
             changed = changed_files(ROOT)
             for line in adr_links.hint_lines(ROOT, changed) + path_rules.hint_lines(ROOT, load_config(ROOT), changed):
                 print(line)
-        print(f"{'✅ 全部通過' if not failed else f'❌ {len(failed)} 項未通過'}（{len(results)} 項檢查）")
+        summary = t("check.summary_failed", ROOT, failed=len(failed), count=len(results)) if failed else t("check.summary_ok", ROOT, count=len(results))
+        print(summary)
     return 1 if failed else 0
 
 

@@ -660,6 +660,9 @@ def register(root: Path, pkg: str, name: str) -> None:
         root: Project root.
         pkg: Package name.
         name: Resource name.
+
+    Raises:
+        ValueError: When the resources module has no RESOURCE_NAMES list.
     """
     path = root / "src" / pkg / "entrypoints" / "resources.py"
     text = path.read_text(encoding="utf-8")

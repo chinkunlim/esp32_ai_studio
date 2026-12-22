@@ -54,6 +54,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard_security  # noqa: E402  (credential / config / except checks, SPEC-003 R2)
+import guard_rules  # noqa: E402
 import guard_web  # noqa: E402  (FastAPI factory, MCP confirm, committed migrations, SPEC-011 R17)
 
 FALLBACK_SECRET_PATTERNS = [
@@ -445,6 +446,8 @@ def audit_python_file(text: str, rel: str, layer: str | None, config: dict) -> l
     write_layers = set(config["quality"].get("atomic_write_layers", ["services"]))
     extra += [] if is_test_file(rel) else guard_security.direct_write_issues(tree, layer, write_layers)
     extra += [] if is_test_file(rel) else guard_web.module_app_issues(tree) + guard_web.mcp_confirm_issues(tree, rel)
+    extra += [] if is_test_file(rel) else guard_web.transaction_issues(tree) + guard_web.path_traversal_issues(tree) + guard_security.log_secret_issues(tree)  # R-16
+    extra += guard_rules.network_in_test_issues(tree, rel) if is_test_file(rel) else guard_rules.timeout_issues(tree) + guard_rules.raises_doc_issues(tree)  # R-22
     issues += [_issue(sev, rel, line, msg) for sev, line, msg in extra]
     has_functions = any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(tree))
     if layer and has_functions and logger_required(rel, layer, config) and not python_has_module_logger(tree):

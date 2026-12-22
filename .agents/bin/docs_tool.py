@@ -34,6 +34,7 @@ LIVE_START, LIVE_END = "<!-- LIVE_STATE_START -->", "<!-- LIVE_STATE_END -->"
 A = "python3 scripts/agentctl.py"
 INTENTS: list[tuple[str, str]] = [
     ("開工、接手、繼續上次的（每次對話開始）", f"{A} status --brief"),
+    ("小改動、小工具、修個小 bug（不需要規格）", f'{A} quick "標題" --agent <名字>（feature 級任務卡＋TDD 四步，不需 SPEC 與計畫）'),
     ("新工作、新功能", f'{A} task create "標題" --agent <名字> --scope <feature|module|system>'),
     ("接手 TASK-NNN", f"{A} task claim TASK-NNN --agent <名字>"),
     ("檢查一下、跑測試", f"{A} check --tests（開發途中可加 --changed）"),

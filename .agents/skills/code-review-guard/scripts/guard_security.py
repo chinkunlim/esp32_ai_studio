@@ -14,12 +14,15 @@ Checks:
       layers (IMPORTANT: add a property to `AppConfig` instead).
     - [Except] `except` whose body only passes (CRITICAL); `except` that neither logs nor
       re-raises (IMPORTANT). Test files are skipped.
+    - [LogSecret] a log call that passes an API key, token, password or secret variable
+      (IMPORTANT, RULE-CODE-006, ROADMAP R-16). Test files are skipped.
 """
 from __future__ import annotations
 
 import ast
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -235,3 +238,47 @@ def except_issues(tree: ast.Module) -> list[Finding]:
         elif not _logs_or_raises(node):
             issues.append(("IMPORTANT", node.lineno, "[Except] except 沒有記 log 也沒有 raise：用 logger.warning / logger.exception 記錄後再處理。"))
     return issues
+
+
+LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
+SECRET_NAME = re.compile(r"(?:^|_)(api_?key|access_?key|secret|token|password|passwd|credentials?)$", re.IGNORECASE)
+
+
+def _secret_names(node: ast.AST) -> list[str]:
+    """Variable and attribute names inside a log argument that look like secrets.
+
+    Args:
+        node: One argument of the log call (f-strings are searched too).
+
+    Returns:
+        The names, such as `api_key` or `password`.
+    """
+    names = []
+    for inner in ast.walk(node):
+        name = inner.id if isinstance(inner, ast.Name) else inner.attr if isinstance(inner, ast.Attribute) else ""
+        if name and SECRET_NAME.search(name):
+            names.append(name)
+    return names
+
+
+def log_secret_issues(tree: ast.Module) -> list[Finding]:
+    """Find log calls that pass a secret-looking variable (RULE-CODE-006, ROADMAP R-16).
+
+    Args:
+        tree: Parsed module.
+
+    Returns:
+        Findings.
+    """
+    found: list[Finding] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in LOG_METHODS):
+            continue
+        owner = node.func.value
+        owner_name = owner.id if isinstance(owner, ast.Name) else owner.attr if isinstance(owner, ast.Attribute) else ""
+        if "log" not in owner_name.lower():
+            continue
+        names = sorted({n for arg in [*node.args, *(k.value for k in node.keywords)] for n in _secret_names(arg)})
+        if names:
+            found.append(("IMPORTANT", node.lineno, f"[LogSecret] log 記錄了 {', '.join(names)}；不要記錄金鑰、token、密碼，只記是否存在或末四碼。"))
+    return found

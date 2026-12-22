@@ -459,6 +459,32 @@ def cmd_create(title: str, paths: list[str], agent: str, checklist: bool = False
     return 0
 
 
+QUICK_STEPS = """
+⚡ 最短流程（feature 級：不需 SPEC 與計畫；改到 API、資料結構、MCP 或兩個以上模組就改用 task scope 升級）
+  1. RED：先寫一個會失敗的測試，執行並親眼看到它失敗
+  2. GREEN：寫讓測試通過的最少程式
+  3. 確認：python3 scripts/agentctl.py test --changed（有錯就修，警告當次處理）
+  4. 收尾：python3 scripts/agentctl.py commit -m "<英文訊息>"（是 bug 先寫 issue new；完成後 task done <上面的任務編號>）
+"""
+
+
+def cmd_quick(title: str, paths: list[str], agent: str) -> int:
+    """Create and claim a feature-scope card and print the short TDD flow (ROADMAP R-11).
+
+    Args:
+        title: Task title.
+        paths: Files or folders the task is about.
+        agent: Agent to assign; empty leaves the card `open`.
+
+    Returns:
+        Process exit code (0 on success).
+    """
+    code = cmd_create(title, paths, agent, scope=("feature", "agentctl quick：小改動的最短流程"))
+    if code == 0:
+        print(QUICK_STEPS)
+    return code
+
+
 def _scope_hints(scope: str, project_scale: str) -> None:
     """Print work-scope advice, with the `scale set` dry-run when the scope exceeds the project (S27).
 
@@ -676,6 +702,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_create.add_argument("--scope", choices=["feature", "module", "system"], default="", help="工作規模（R0.7）")
     p_create.add_argument("--scope-reason", default="", help="為什麼是這個工作規模")
 
+    p_quick = sub.add_parser("quick", help="小改動的最短流程：建立並接手 feature 級任務卡，列出 TDD 四步（不需 SPEC 與計畫）")
+    p_quick.add_argument("title", help="任務標題")
+    p_quick.add_argument("--paths", nargs="+", default=[], help="此任務主要涉及的目錄或檔案")
+    p_quick.add_argument("--agent", default="", help="立即指派給特定 Agent")
+
     p_scope = sub.add_parser("scope", help="設定或修改任務的工作規模")
     p_scope.add_argument("task_id", help="任務編號，如 TASK-001")
     p_scope.add_argument("level", choices=["feature", "module", "system"], help="工作規模")
@@ -751,6 +782,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "create":
         return cmd_create(args.title or args.title_pos or "Untitled Task", args.paths, args.agent,
                           checklist=args.checklist, scope=(args.scope, args.scope_reason))
+    if args.cmd == "quick":
+        return cmd_quick(args.title, args.paths, args.agent)
     if args.cmd == "scope":
         return cmd_scope(args.task_id, args.level, args.reason)
     if args.cmd == "checklist":

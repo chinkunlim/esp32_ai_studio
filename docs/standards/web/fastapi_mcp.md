@@ -13,7 +13,7 @@
 - **RULE-WEB-007**：`HTTP_HOST` 預設 `127.0.0.1`；啟動前用 `port_is_free` 檢查埠號（`SO_REUSEADDR`，被占用時用 `lsof` 顯示程式並指向 `PORTS.md`）；掛 `HostValidationMiddleware` 與依設定載入的 `CORSMiddleware`。[檢查：scan:iron_laws]
 - **RULE-WEB-008**：Host 只接受 127.0.0.1／localhost（加上 `HTTP_ALLOWED_HOSTS`）；修改資料的請求只接受本專案與 `HTTP_ALLOWED_ORIGINS`（預設 Open WebUI `http://127.0.0.1:8080`）。[人工]
 - **RULE-WEB-009**：靜態檔放 `src/<pkg>/entrypoints/static/`，用 `NoCacheStaticFiles`（`Cache-Control: no-cache`）避免瀏覽器用到舊的 JS／CSS。[人工]
-- **RULE-WEB-010**：下載與檔案輸出路由一律用 `safe_resolve_under(root, rel)`（`Path.resolve()` + `is_relative_to()`）阻擋 `../` 路徑穿越。[人工]
+- **RULE-WEB-010**：下載與檔案輸出路由一律用 `safe_resolve_under(root, rel)`（`Path.resolve()` + `is_relative_to()`）阻擋 `../` 路徑穿越。[檢查：review_guard:path_traversal]
 - **RULE-WEB-011**：有資料庫的 Web App 用 Request-Scoped Session（`ContextVar` 中介層或 `Depends`），請求結束就歸還連線；背景工作、CLI 與 MCP stdio 用各自的 `session_scope(factory)`。[人工]
 
 ## 規則：三個入口與 MCP
@@ -28,7 +28,7 @@
 
 - **RULE-WEB-030**：ORM 模型、engine／session、repository 放 `src/<pkg>/adapters/db/`；其他層只拿到 domain 物件，不 import ORM 模型。[人工]
 - **RULE-WEB-031**：`DATABASE_URL` 只在 config 層讀取（留空 = `<DATA_DIR>/db/app.db`）；換 PostgreSQL 只改 `.env`。[人工]
-- **RULE-WEB-032**：交易一律用 `session_scope()`（成功 commit、錯誤 rollback）；交易中不呼叫外部 API、不做長時間運算。[人工]
+- **RULE-WEB-032**：交易一律用 `session_scope()`（成功 commit、錯誤 rollback）；交易中不呼叫外部 API、不做長時間運算；HTTP 路由用框架的 `request_session()` 時由請求中介層收尾，可在路由結尾 commit。[檢查：review_guard:transaction]
 - **RULE-WEB-033**：改 `models.py` 後執行 `uv run alembic revision --autogenerate -m "..."` 並補上說明；`[commands] dbcheck`（`alembic upgrade head && alembic check`）在模型與遷移不一致時失敗。[人工]
 - **RULE-WEB-034**：不手動改資料庫結構，也不修改已 commit 的遷移檔；要改就新增 revision。[檢查：review_guard:migration]
 - **RULE-WEB-035**：資料庫測試用記憶體資料庫（`create_db_engine("sqlite://")` + `Base.metadata.create_all`），不讀寫 `DATA_DIR` 的真實資料庫。[人工]

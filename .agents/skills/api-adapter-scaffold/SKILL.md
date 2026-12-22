@@ -26,6 +26,12 @@ python3 .agents/skills/api-adapter-scaffold/scripts/scaffold_adapter.py \
   --name brave_search
 ```
 
+**需要登入的網站**（SPEC-015）：加 `--with browser`，產生 `adapters/browser/<name>_session.py`（一般 Chrome 啟動參數、登入 cookie 判斷 ready／expired／missing、驗證後才取代登入狀態、驗證頁連續兩次通過、CDP 逾時）、`<name>_selectors.py`（選擇器集中一處）與離線測試 `tests/test_<name>_session.py`。登入資料夾與除錯埠在 config 層決定（例如 `DATA_DIR/browser/<name>`）。
+
+```bash
+python3 .agents/skills/api-adapter-scaffold/scripts/scaffold_adapter.py --name portal --with browser
+```
+
 ## 相關規範（需要時才讀）
 
 - 做網頁、API、MCP 或資料庫時：[`docs/standards/web/fastapi_mcp.md`](../../../docs/standards/web/fastapi_mcp.md)
