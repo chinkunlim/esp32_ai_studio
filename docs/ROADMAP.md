@@ -8,6 +8,7 @@
 | 編號 | 類別 | 項目 | 狀態 | 來源 | 備註 |
 |---|---|---|---|---|---|
 | R-01 | 維運 | 更新到 v3.14.1 後 agentctl check 未通過（專案自己的程式）：code-review-guard：🚨 [CRITICAL] src/esp32_ai_studio/adapters/esp32_hardware.py:L106 ➔ [Except] 空的 except（只有 pass）：至少用 logger.warning 記錄原因。 [RULE-SEC-007]（共 25 項）；imports：⚠️ 以下 import 尚未宣告為依賴（確認套件名稱後執行 `uv add <套件>`，不要用 pip）：- serial           (於 src/esp32_ai_studio/adapters/esp32_serial.py)  建議套件：serial | 待辦 | update_all v3.14.1 | |
+| R-02 | 維運 | 更新到 v3.14.3 後 agentctl check 未通過（專案自己的程式）：code-review-guard：🚨 [CRITICAL] src/esp32_ai_studio/adapters/esp32_hardware.py:L106 ➔ [Except] 空的 except（只有 pass）：至少用 logger.warning 記錄原因。 [RULE-SEC-007]（共 25 項）；imports：⚠️ 以下 import 尚未宣告為依賴（確認套件名稱後執行 `uv add <套件>`，不要用 pip）：- serial           (於 src/esp32_ai_studio/adapters/esp32_serial.py)  建議套件：serial | 待辦 | update_all v3.14.3 | |
 
 ## 待辦（#NN）
 
