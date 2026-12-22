@@ -12,7 +12,7 @@ Purpose:
 
 Usage:
     python3 scripts/agentctl.py scan
-    python3 .agents/skills/compliance-scanner/scripts/scan_compliance.py [--fix] [--json] [--strict]
+    python3 .agents/bin/scan_compliance.py [--fix] [--json] [--strict]
 """
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def resolve_template_info(root: Path) -> tuple[str, Path | None]:
     Returns:
         Tuple of `(template_version, template_root_or_none)`.
     """
-    candidates = [root / ".agents" / "lib" / "project_config.py"]
+    candidates = [_fw(root) / "lib" / "project_config.py"]
     sibling = root.parent / "01 project_template"
     sibling_cfg = sibling / ".agents" / "lib" / "project_config.py"
     tpl_root = sibling if sibling_cfg.is_file() else None
@@ -88,7 +88,7 @@ def _detect_drift(root: Path, template_root: Path | None) -> list[str]:
     Returns:
         List of drift findings.
     """
-    lib_dir = root / ".agents" / "lib"
+    lib_dir = _fw(root) / "lib"
     if not (lib_dir / "framework_install.py").is_file():
         return []
     if str(lib_dir) not in sys.path:
@@ -115,10 +115,10 @@ def check_framework_status(root: Path) -> dict[str, Any]:
         try:
             data = json.loads(lock_file.read_text(encoding="utf-8"))
             current_ver = data.get("framework_version", "unknown")
-        except Exception:
-            pass
-    elif (root / ".agents" / "lib" / "project_config.py").exists():
-        match = re.search(r'FRAMEWORK_VERSION\s*=\s*"([^"]+)"', (root / ".agents" / "lib" / "project_config.py").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:  # SPEC-011 R4: say why the version is unknown
+            logger.warning("framework.lock unreadable: %s", exc)
+    elif (_fw(root) / "lib" / "project_config.py").exists():
+        match = re.search(r'FRAMEWORK_VERSION\s*=\s*"([^"]+)"', (_fw(root) / "lib" / "project_config.py").read_text(encoding="utf-8"))
         if match:
             current_ver = match.group(1)
     elif config_file.exists():
@@ -138,7 +138,7 @@ def check_framework_status(root: Path) -> dict[str, Any]:
     else:
         if current_ver != template_ver:
             findings.append(f"專案框架版本 ({current_ver}) 落後於母版最新版本 ({template_ver})。")
-        update_bin = root / ".agents" / "bin" / "update_framework.py"
+        update_bin = _fw(root) / "bin" / "update_framework.py"
         if update_bin.exists() and template_dir is not None:
             code, out, _ = run_command(
                 [sys.executable, str(update_bin), "--from", str(template_dir), "--dry-run"],
@@ -204,7 +204,7 @@ def check_dependency_graph(root: Path) -> dict[str, Any]:
         Inspection result for dependency graph and graphify hygiene.
     """
     findings: list[str] = []
-    graph_script = root / ".agents" / "bin" / "build_graph.py"
+    graph_script = _fw(root) / "bin" / "build_graph.py"
     if graph_script.exists():
         code, out, _ = run_command([sys.executable, str(graph_script)], root)
         if "分層違規" in out or "循環依賴" in out:
@@ -231,7 +231,7 @@ def check_environment_and_data(root: Path) -> dict[str, Any]:
         Inspection result for environment and data directory layout.
     """
     findings: list[str] = []
-    doctor_script = root / ".agents" / "bin" / "doctor.py"
+    doctor_script = _fw(root) / "bin" / "doctor.py"
     if doctor_script.exists():
         code, out, _ = run_command([sys.executable, str(doctor_script)], root)
         if code != 0:
@@ -250,6 +250,36 @@ def check_environment_and_data(root: Path) -> dict[str, Any]:
     }
 
 
+def scale_findings(root: Path) -> list[str]:
+    """Files the project scale requires (update.sh, SECURITY.md, ...), as errors only (SPEC-003 R0.3).
+
+    Items of higher scales and gaps recorded before `agentctl update` adopted the scale are
+    suggestions and are left to `agentctl scale show`.
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        Finding lines (empty when the scale library is not installed).
+    """
+    lib = _fw(root) / "lib"
+    if not (lib / "scale.py").is_file():
+        return []
+    sys.path.insert(0, str(lib))
+    import scale  # type: ignore
+    from project_config import load_config  # type: ignore
+
+    try:
+        config = load_config(root)
+        errors, _suggestions = scale.file_findings(root, config)
+    except scale.ScaleError as exc:
+        return [f"【專案規模】{exc}"]
+    found = [f"【專案規模】{line.removeprefix('❌ ')}" for line in errors]
+    if scale.project_scale(config) == "system" and hasattr(scale, "mapping_gaps"):  # SPEC-003 R6.2
+        found += [f"【OWASP／Twelve-Factor】{gap}（RULE-ARCH-020）" for gap in scale.mapping_gaps(root)]
+    return found
+
+
 def check_iron_laws(root: Path) -> dict[str, Any]:
     """Validate compliance with core iron laws, especially Rule 14 and Rule 13.
 
@@ -265,7 +295,7 @@ def check_iron_laws(root: Path) -> dict[str, Any]:
     has_install_script = (
         (root / "install.sh").exists()
         or (root / "scripts" / "setup_env.py").exists()
-        or (root / ".agents" / "bin" / "setup_env.py").exists()
+        or (_fw(root) / "bin" / "setup_env.py").exists()
     )
     if not has_install_script:
         findings.append("【鐵律 14】缺少一鍵安裝腳本（建議提供 ./install.sh 或 agentctl setup）。")
@@ -279,6 +309,8 @@ def check_iron_laws(root: Path) -> dict[str, Any]:
             findings.append("【鐵律 14】README.md 缺少後期平滑更新說明。")
     else:
         findings.append("【鐵律 14】缺少 README.md 說明文件。")
+
+    findings += scale_findings(root)
 
     # Check Rule 9: 127.0.0.1 binding (no 0.0.0.0)
     src_dir = root / "src"
@@ -295,6 +327,180 @@ def check_iron_laws(root: Path) -> dict[str, Any]:
         "status": status,
         "findings": findings,
     }
+
+
+ACTIVE_TASK_STATUSES = {"open", "in_progress", "handed_off", "waiting_user", "deferred"}
+
+
+def _fw(root: Path) -> Path:
+    """The framework folder serving `root`: its own `.agents` when it carries `.agents/bin`, else this shared copy (SPEC-009).
+
+    Args:
+        root: Project root being scanned.
+
+    Returns:
+        A folder holding `bin/` and `lib/`.
+    """
+    own = root / ".agents"
+    return own if (own / "bin").is_dir() else Path(__file__).resolve().parents[1]
+
+
+def _git_out(root: Path, *args: str) -> str:
+    """Run a git command and return its stripped stdout (empty on failure).
+
+    Args:
+        root: Repository root.
+        *args: Git arguments.
+
+    Returns:
+        Standard output, or `""` when git fails.
+    """
+    code, out, _ = run_command(["git", *args], root)
+    return out.strip() if code == 0 else ""
+
+
+def _declared_version(root: Path) -> str:
+    """Read the project version from `pyproject.toml` or `package.json`.
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        Version string, or `""` when none is declared.
+    """
+    pyproject = root / "pyproject.toml"
+    if pyproject.exists():
+        match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproject.read_text(encoding="utf-8"))
+        if match:
+            return match.group(1)
+    package = root / "package.json"
+    if package.exists():
+        try:
+            return str(json.loads(package.read_text(encoding="utf-8")).get("version", ""))
+        except ValueError:
+            return ""
+    return ""
+
+
+def version_consistency_issues(root: Path) -> list[str]:
+    """Check that the declared version has a CHANGELOG section and (once the repo releases) a git tag.
+
+    In the template also compare `FRAMEWORK_VERSION` (SPEC-003 R1.7, R1.10). Version 0.1.0 of a
+    project that has never released is not reported.
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        Human-readable problems; empty when consistent.
+    """
+    version = _declared_version(root)
+    if not version:
+        return []
+    problems: list[str] = []
+    lib = _fw(root) / "lib" / "project_config.py"
+    if (root / "src" / "project_template").exists() and lib.exists():
+        match = re.search(r'FRAMEWORK_VERSION\s*=\s*"([^"]+)"', lib.read_text(encoding="utf-8"))
+        if match and match.group(1) != version:
+            problems.append(f"FRAMEWORK_VERSION ({match.group(1)}) 與 pyproject.toml ({version}) 不一致。")
+    tags = _git_out(root, "tag", "--list", "v*").split()
+    if version == "0.1.0" and not tags:
+        return problems
+    changelog = root / "CHANGELOG.md"
+    text = changelog.read_text(encoding="utf-8") if changelog.exists() else ""
+    if f"## [{version}]" not in text:
+        problems.append(f"版本 {version} 在 CHANGELOG.md 沒有對應的段落（請用 `agentctl finish --tag` 發版，不要手改版號）。")
+    if f"v{version}" not in tags:
+        problems.append(f"版本 {version} 沒有對應的 git 標籤 v{version}。")
+    return problems
+
+
+def unattributed_commit_issues(root: Path) -> list[str]:
+    """Report commits since the latest tag that were not made with `agentctl commit` (SPEC-008 R7).
+
+    The handoff board no longer changes on every commit, so the old "commits skipped the board"
+    check (SPEC-003 R1.9) is replaced by its purpose: every commit carries an `Agent:` trailer.
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        One hint listing up to five such commits, else nothing.
+    """
+    if not _git_out(root, "rev-parse", "--verify", "-q", "HEAD"):
+        return []
+    tag = _git_out(root, "describe", "--tags", "--abbrev=0")
+    span = [f"{tag}..HEAD"] if tag else ["-n", "50", "HEAD"]
+    log = _git_out(root, "log", "--no-merges", "--format=%h%x1f%B%x1e", *span)
+    missing = [entry.split("\x1f", 1)[0].strip() for entry in log.split("\x1e")
+               if "\x1f" in entry and not re.search(r"^Agent:\s*\S", entry.split("\x1f", 1)[1], re.M)]
+    if not missing:
+        return []
+    return [f"有 {len(missing)} 個 commit 沒有用 `agentctl commit` 提交（缺 Agent: 署名：{', '.join(missing[:5])}）；之後請改用 `agentctl commit`。"]
+
+
+def task_board_issues(root: Path) -> list[str]:
+    """Compare active task cards with the tasks listed on the board's live section (SPEC-003 R1.4).
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        Mismatches between task cards and the board.
+    """
+    board = root / ".agents" / "handoff" / "LATEST.md"
+    folder = root / ".agents" / "tasks"
+    if not board.exists() or not folder.exists():
+        return []
+    text = board.read_text(encoding="utf-8")
+    live = text.split("<!-- LIVE_STATE_START -->", 1)[-1].split("<!-- LIVE_STATE_END -->", 1)[0]
+    on_board = set(re.findall(r"\*\*(TASK-\d+)\*\*", live))
+    active = set()
+    for card in folder.glob("TASK-*.json"):
+        try:
+            data = json.loads(card.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if data.get("status", "open") in ACTIVE_TASK_STATUSES:
+            active.add(str(data.get("id")))
+    problems = [f"{t} 是進行中的任務卡，但交接看板沒有列出（任務狀態只能經 `agentctl task` 修改）。" for t in sorted(active - on_board)]
+    problems += [f"交接看板列出 {t}，但任務卡已結束或不存在。" for t in sorted(on_board - active)]
+    return problems
+
+
+def hardcoded_version_issues(root: Path) -> list[str]:
+    """Tests that spell out the current version break at the next release (SPEC-004 R1.6).
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        `path:line` findings; empty when none or when the release helpers are not installed.
+    """
+    version = _declared_version(root)
+    lib = _fw(root) / "lib"
+    if not version or not (lib / "release_tools.py").exists():
+        return []
+    sys.path.insert(0, str(lib))
+    import release_tools  # noqa: E402  (framework library of the checked project)
+
+    return release_tools.hardcoded_version_findings(root, version)
+
+
+def check_records(root: Path) -> dict[str, Any]:
+    """Check version consistency, board freshness and task/board agreement.
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        Inspection result; FAIL when task cards and the board disagree, WARN for other findings.
+    """
+    task_findings = task_board_issues(root)
+    hardcoded = hardcoded_version_issues(root)
+    findings = version_consistency_issues(root) + unattributed_commit_issues(root) + task_findings + hardcoded
+    status = "FAIL" if task_findings or hardcoded else "WARN" if findings else "PASS"
+    return {"category": "紀錄與版本一致性 (Records & Versions)", "status": status, "findings": findings}
 
 
 def check_tests(root: Path, skip: bool = False) -> dict[str, Any]:
@@ -315,7 +521,7 @@ def check_tests(root: Path, skip: bool = False) -> dict[str, Any]:
         }
 
     config_file = root / ".agents" / "project.toml"
-    test_cmd = "uv run python -m unittest discover -s tests -v"
+    test_cmd = "uv run python -m unittest discover -s tests -t . -b"
     if config_file.exists():
         match = re.search(r'test\s*=\s*"([^"]+)"', config_file.read_text(encoding="utf-8"))
         if match and match.group(1).strip():
@@ -380,7 +586,7 @@ def format_report(root: Path, checks: list[dict[str, Any]], score: int, grade: s
     """
     lines: list[str] = [
         "=" * 64,
-        f"🔍 專案架構合規與母版同步全面掃描報告",
+        "🔍 專案架構合規與母版同步全面掃描報告",
         f"📂 專案目錄: {root.name}",
         f"🎯 綜合評分: {score} / 100 ➔ {grade}",
         "=" * 64,
@@ -404,7 +610,7 @@ def format_report(root: Path, checks: list[dict[str, Any]], score: int, grade: s
         lines.append("  1. 同步母版最新規範: python3 scripts/agentctl.py update")
         lines.append("  2. 自動修復環境配置: python3 scripts/agentctl.py doctor --fix")
         lines.append("  3. 執行程式碼複查:   python3 scripts/agentctl.py check")
-        lines.append("  4. 驗證離線測試:     uv run python -m unittest discover -s tests -v")
+        lines.append("  4. 驗證離線測試:     uv run python -m unittest discover -s tests -t . -b")
     lines.append("=" * 64)
     return "\n".join(lines)
 
@@ -433,6 +639,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--json", action="store_true", help="輸出 JSON 格式")
     parser.add_argument("--skip-tests", action="store_true", help="略過執行測試套件")
     parser.add_argument("--strict", action="store_true", help="若有任何警示或錯誤則回傳非 0 退出碼")
+    parser.add_argument("--records", action="store_true", help="只檢查版本、交接看板與任務卡一致性（agentctl check 使用）")
     return parser.parse_args()
 
 
@@ -447,6 +654,11 @@ def main() -> int:
 
     if args.fix:
         auto_fix(root)
+    if args.records:
+        result = check_records(root)
+        for finding in result["findings"]:
+            print(("❌ " if result["status"] == "FAIL" else "⚠️ ") + finding)
+        return 1 if result["status"] == "FAIL" else 0
 
     checks = [
         check_framework_status(root),
@@ -454,6 +666,7 @@ def main() -> int:
         check_dependency_graph(root),
         check_environment_and_data(root),
         check_iron_laws(root),
+        check_records(root),
         check_tests(root, skip=args.skip_tests),
     ]
 

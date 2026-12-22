@@ -9,7 +9,7 @@ What one run does:
     1. Refreshes the directory tree (`update_tree.py`).
     2. Collects changed files (optionally limited by `--task` or `--paths`).
     3. Infers a Conventional Commit subject (`feat(services): ...`) unless `-m` is given.
-    4. Adds one line under `## [Unreleased]` in `CHANGELOG.md` (skipped for `--bump none`,
+    4. Adds one fragment file under `changelog.d/` (SPEC-008; skipped for `--bump none`,
        test-only commits and commits that only touch the handoff board / task cards). The version number is NOT bumped here: releasing is a
        separate, deliberate step (`agentctl finish --tag`).
     5. Stages exactly the collected files, scans the staged diff for secrets, and commits
@@ -25,30 +25,32 @@ Usage:
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
+import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
+from dataclasses import dataclass, field
+from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # .agents/bin/<script> -> project root
-sys.path.insert(0, str(ROOT / ".agents" / "lib"))
+FW = Path(__file__).resolve().parents[1]  # the framework's .agents folder: the project's own, or a shared copy (SPEC-009)
+ROOT = FW.parent if (FW / "project.toml").is_file() else Path(os.environ.get("AGENTCTL_PROJECT_ROOT") or FW.parent).resolve()  # SPEC-009 R1.1
+sys.path.insert(0, str(FW / "lib"))
 
 from project_config import (  # noqa: E402
     SECRET_PATTERNS,
-    add_unreleased_entry,
     detect_layer,
     git_changed_files,
     load_config,
     read_version,
     resolve_agent_identity,
 )
+from changelog_fragments import FRAGMENT_DIR, TEMPLATE, write_fragment  # noqa: E402
 
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 GENERATED_FILES = ("AGENTS.md", "docs/architecture/PROJECT_TREE.md")
-ALWAYS_IN_SCOPE = (".agents/handoff/", ".agents/tasks/", "CHANGELOG.md", *GENERATED_FILES)
+ALWAYS_IN_SCOPE = (".agents/handoff/", ".agents/tasks/", "CHANGELOG.md", f"{FRAGMENT_DIR}/", *GENERATED_FILES)
 SECTION_MAP = {"feat": "Added", "fix": "Fixed", "docs": "Documentation", "refactor": "Changed", "test": "Testing", "chore": "Chore"}
 DEPENDENCY_FILES = ("pyproject.toml", "uv.lock", "requirements.txt", "package.json", "package-lock.json", ".python-version", "Cargo.toml", "go.mod")
 
@@ -67,6 +69,7 @@ class CommitPlan:
     bump: str
     version: str
     changes: list[tuple[str, str]] = field(default_factory=list)
+    trailers: list[str] = field(default_factory=list)  # e.g. `Reason: ...`, `Refs: ISSUE-012` (SPEC-003 S23)
 
 
 class FileSnapshot:
@@ -84,6 +87,14 @@ class FileSnapshot:
         """
         if path not in self._saved:
             self._saved[path] = path.read_bytes() if path.exists() else None
+
+    def created(self, path: Path) -> None:
+        """Record a file this commit just created, so a rollback deletes it.
+
+        Args:
+            path: The new file.
+        """
+        self._saved.setdefault(path, None)
 
     def restore(self) -> None:
         """Put every recorded file back to its original content (deleting new files)."""
@@ -223,6 +234,18 @@ def _classify(paths: list[str], config: dict) -> tuple[list[str], set[str]]:
     return list(dict.fromkeys(scopes)), kinds
 
 
+def _bookkeeping(path: str) -> bool:
+    """Tell whether a path is release bookkeeping rather than a real change.
+
+    Args:
+        path: Repository-relative path.
+
+    Returns:
+        True for the CHANGELOG, its fragments and generated files.
+    """
+    return path in ("CHANGELOG.md", *GENERATED_FILES) or path.startswith(f"{FRAGMENT_DIR}/")
+
+
 def infer_commit_metadata(changes: list[tuple[str, str]], diff_text: str, config: dict) -> tuple[str, str, str, list[str], str]:
     """Infer a Conventional Commit type, scope, subject, body bullets and version bump.
 
@@ -236,7 +259,7 @@ def infer_commit_metadata(changes: list[tuple[str, str]], diff_text: str, config
     """
     paths = [p for _, p in changes]
     added = [p for st, p in changes if "A" in st or "?" in st]
-    meaningful = [p for p in paths if p not in ("CHANGELOG.md", *GENERATED_FILES) and not p.startswith(".agents/")]
+    meaningful = [p for p in paths if not _bookkeeping(p) and not p.startswith(".agents/")]
     scopes, kinds = _classify(meaningful or paths, config)
     scope = scopes[0] if len(scopes) == 1 else ("/".join(scopes[:2]) if scopes else "project")
     refs = sorted(set(re.findall(r"\b(?:ADR|ISSUE|TASK)-\d{3}\b", diff_text + " " + " ".join(paths))))
@@ -260,7 +283,7 @@ def infer_commit_metadata(changes: list[tuple[str, str]], diff_text: str, config
     summary = f"{commit_type}({scope}): {action}" + (f" ({', '.join(refs)})" if refs else "")
     bullets = []
     for st, p in changes[:10]:
-        if p in ("CHANGELOG.md", *GENERATED_FILES):
+        if _bookkeeping(p):
             continue
         label = "add" if ("A" in st or "?" in st) else ("delete" if "D" in st else "update")
         bullets.append(f"{label} `{p}`")
@@ -269,25 +292,103 @@ def infer_commit_metadata(changes: list[tuple[str, str]], diff_text: str, config
     return commit_type, scope, summary, bullets, bump
 
 
+def refresh_handoff_board(agent: str, snapshot: FileSnapshot) -> list[str]:
+    """Bring the handoff board's live section up to date so the commit includes it.
+
+    Without this only task commands updated the board, and every later commit was reported
+    as "did not update the handoff board".
+
+    Args:
+        agent: Agent making the commit.
+        snapshot: Records the original board for rollback when the commit fails.
+
+    Returns:
+        `[".agents/handoff/LATEST.md"]` when the board changed, else an empty list.
+    """
+    board = ROOT / ".agents" / "handoff" / "LATEST.md"
+    if not board.exists():
+        return []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import agent_task  # noqa: E402  (same folder; imported here to keep the commit path light)
+
+    snapshot.save(board)
+    return [".agents/handoff/LATEST.md"] if agent_task.refresh_board(agent, root=ROOT) else []
+
+
 def update_changelog(plan: CommitPlan, snapshot: FileSnapshot) -> list[str]:
-    """Add this commit as one line under `## [Unreleased]` in `CHANGELOG.md`.
+    """Record this commit as a new fragment in `changelog.d/` (SPEC-008 R1, ADR-010).
+
+    The shared `CHANGELOG.md` is not touched, so parallel sessions never conflict on it;
+    `finish --tag` merges the fragments at release.
 
     Args:
         plan: The commit plan (uses `bump`, `commit_type`, `summary`, `task`, `agent`).
-        snapshot: Records the original changelog for rollback.
+        snapshot: Records the new files so a failed commit deletes them.
 
     Returns:
-        `["CHANGELOG.md"]` when the file was updated, otherwise an empty list.
+        Paths of the new files (the fragment, plus the folder `_TEMPLATE.md` the first time).
     """
     if plan.bump == "none" or not CHANGELOG_FILE.exists():
         return []
-    snapshot.save(CHANGELOG_FILE)
+    template = ROOT / FRAGMENT_DIR / TEMPLATE
+    new_template = not template.exists()
     meta = ([f"`{plan.task}`"] if plan.task else []) + [f"by `@{plan.agent}`"]
     subject = re.sub(r"\s*\[agent:[^\]]+\]", "", plan.summary)
-    line = f"{subject} ({', '.join(meta)})"
-    section = SECTION_MAP.get(plan.commit_type, "Changed")
-    CHANGELOG_FILE.write_text(add_unreleased_entry(CHANGELOG_FILE.read_text(encoding="utf-8"), section, line), encoding="utf-8")
-    return ["CHANGELOG.md"]
+    fragment = write_fragment(ROOT, SECTION_MAP.get(plan.commit_type, "Changed"), f"{subject} ({', '.join(meta)})")
+    snapshot.created(fragment)
+    written = [fragment]
+    if new_template:
+        snapshot.created(template)
+        written.append(template)
+    return [p.relative_to(ROOT).as_posix() for p in written]
+
+
+def record_gate_block(plan: CommitPlan, changes: list[tuple[str, str]]) -> bool:
+    """Stop a fix without an ISSUE or a decision without an ADR, unless a reason was written (SPEC-012).
+
+    Args:
+        plan: The commit plan (type, subject, trailers).
+        changes: `(status, path)` pairs about to be committed.
+
+    Returns:
+        True (and prints what is missing and how to fix it) when the commit must stop.
+    """
+    import record_gate  # noqa: E402  (.agents/lib is on sys.path)
+
+    watched = [p for _, p in changes if Path(p).name in record_gate.DEP_FILES or p == ".agents/project.toml"]
+    diffs = {p: run_git(["diff", "HEAD", "--", p], check=False) if has_head() else "" for p in watched}
+    problems = record_gate.commit_problems("\n".join([plan.summary, *plan.trailers]), plan.commit_type, changes, diffs)
+    if not problems:
+        return False
+    print("❌ 沒有 commit：" + "；".join(problems) + "。", file=sys.stderr)
+    if any(p.startswith("修正") for p in problems):
+        print('   補紀錄：agentctl issue new <slug> --title "…" --symptom … --cause … --fix … --test …，再在訊息加 ISSUE-NNN（或一起提交）', file=sys.stderr)
+        print('   真的不需要（錯字、措辭、只改測試）：加 --no-issue "原因"（會留在 commit 的 No-Issue: 欄位）', file=sys.stderr)
+    if any(p.startswith("決策") for p in problems):
+        print('   補紀錄：agentctl adr new <slug> --title "…"，再在訊息加 ADR-NNN；或加 --no-adr "原因"（例如安全性小版本升級）', file=sys.stderr)
+    return True
+
+
+def foreign_files_block(agent: str, changes: list[tuple[str, str]]) -> bool:
+    """Stop when uncommitted files belong to another agent's in-progress task card (SPEC-011 R6).
+
+    Args:
+        agent: The agent committing.
+        changes: `(status, path)` pairs about to be committed.
+
+    Returns:
+        True (and prints the files) when the commit must stop.
+    """
+    import collab  # noqa: E402  (.agents/lib is on sys.path)
+
+    conflicts = collab.foreign_in_progress_files(ROOT, agent, [path for _, path in changes])
+    if not conflicts:
+        return False
+    print("❌ 這些未提交的檔案屬於其他 Agent 進行中的任務，沒有 commit（避免提交別人做到一半的修改）：", file=sys.stderr)
+    for task_id, owner, rel in conflicts[:10]:
+        print(f"   • {task_id} (@{owner}) ➔ {rel}", file=sys.stderr)
+    print("💡 只提交自己的檔案：agentctl commit --paths <檔案…>（或 --task TASK-NNN）；確認已接手才加 --force-all。", file=sys.stderr)
+    return True
 
 
 def build_commit_message(plan: CommitPlan) -> str:
@@ -304,6 +405,7 @@ def build_commit_message(plan: CommitPlan) -> str:
     trailers = [f"Agent: {plan.agent}"]
     trailers += [f"Model: {plan.model}"] if plan.model else []
     trailers += [f"Task: {plan.task}"] if plan.task else []
+    trailers += plan.trailers
     trailers.append(f"Version: v{plan.version}")
     safe_agent = re.sub(r"[^a-zA-Z0-9_.-]", "-", plan.agent)
     trailers.append(f"Co-Authored-By: {plan.agent} <agent+{safe_agent}@local>")
@@ -389,6 +491,30 @@ def push_with_permission() -> None:
     subprocess.run(["git", "push"], cwd=ROOT, check=True, env={**os.environ, "ALLOW_PUSH": "1"})
 
 
+def wait_for_ci() -> int:
+    """Wait for the CI run of the pushed commit (`agentctl ci --wait`, read-only).
+
+    Returns:
+        0 when CI passed, otherwise non-zero.
+    """
+    res = subprocess.run([sys.executable, str(FW / "bin" / "ci_status.py"), "--wait"], cwd=ROOT, check=False)
+    return res.returncode
+
+
+def push_then_wait(wait_ci: bool) -> int:
+    """Push, then optionally wait for CI, in one command (TASK-015 T5).
+
+    Args:
+        wait_ci: Wait for the CI run of the pushed commit.
+
+    Returns:
+        0 when pushed (and CI passed when waited for), otherwise the CI exit code.
+    """
+    push_with_permission()
+    print("🚀 已推送至遠端儲存庫 (git push)。")
+    return wait_for_ci() if wait_ci else 0
+
+
 def get_unpushed_commits() -> tuple[list[str], bool]:
     """List commits that are not on the upstream branch yet.
 
@@ -453,15 +579,94 @@ def build_plan(args: argparse.Namespace, config: dict, changes: list[tuple[str, 
     if task and task not in summary:
         summary = f"{summary} ({task})"
     bump = bump if args.bump == "auto" else args.bump
-    return CommitPlan(agent, model, task, commit_type, scope, summary, bullets, bump, read_version(ROOT, config), changes)
+    extra = [f"Reason: {args.reason.strip()}"] if args.reason.strip() else []
+    extra += [f"Refs: {', '.join(args.refs)}"] if args.refs else []
+    extra += [f"No-Issue: {args.no_issue.strip()}"] if args.no_issue.strip() else []
+    extra += [f"No-Adr: {args.no_adr.strip()}"] if args.no_adr.strip() else []
+    return CommitPlan(agent, model, task, commit_type, scope, summary, bullets, bump, read_version(ROOT, config), changes, extra)
 
 
-def refresh_generated_docs() -> None:
-    """Regenerate the directory tree before committing."""
-    for script_name in ("update_tree.py",):
-        s_path = ROOT / ".agents" / "bin" / script_name
-        if s_path.exists():
-            subprocess.run([sys.executable, str(s_path)], cwd=ROOT, check=False, capture_output=True)
+GENERATED_STEPS = (  # (script, arguments, file that must exist for the step to run)
+    ("update_tree.py", [], ""),
+    ("readme_facts.py", ["--fix"], "README.md"),
+    ("feature_inventory.py", [], "docs/architecture/FEATURES.md"),
+    ("docs_check.py", ["--fix"], "docs"),
+)
+
+
+def refresh_generated_docs() -> list[str]:
+    """Bring generated files up to date before committing, so a stale one never fails the agent (SPEC-007 R1.5).
+
+    Runs the directory tree, README facts, feature inventory and missing document back-links.
+    Each step only touches files that already exist.
+
+    Returns:
+        Repo-relative paths that these steps changed (they are committed with the change).
+    """
+    before = _dirty_contents()
+    for script_name, extra, needed in GENERATED_STEPS:
+        s_path = FW / "bin" / script_name
+        if s_path.exists() and (not needed or (ROOT / needed).exists()):
+            subprocess.run([sys.executable, str(s_path), *extra], cwd=ROOT, check=False, capture_output=True)
+    after = _dirty_contents()
+    return sorted(path for path, digest in after.items() if before.get(path) != digest)
+
+
+def _dirty_contents() -> dict[str, str]:
+    """Hash every changed or untracked file, so an edit to an already-dirty file is noticed too.
+
+    Comparing `git status` lines missed a generated fix to a file that was already modified or
+    untracked (its status line stays the same).
+
+    Returns:
+        Repo-relative path -> SHA-256 of its content ("" for a deleted file).
+    """
+    contents = {}
+    for line in git_lines("status", "--porcelain", "-uall"):
+        rel = line[3:].split(" -> ")[-1].strip('"')
+        path = ROOT / rel
+        contents[rel] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+    return contents
+
+
+def git_lines(*args: str) -> list[str]:
+    """Run git in the project and return its output lines.
+
+    Args:
+        *args: Arguments after `git`.
+
+    Returns:
+        Non-empty output lines ([] when git fails).
+    """
+    res = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
+    return [ln for ln in res.stdout.splitlines() if ln.strip()] if res.returncode == 0 else []
+
+
+def agent_mode() -> bool:
+    """Whether an AI agent is running the command (Claude Code sets CLAUDECODE=1; others can set AGENT_MODE=1).
+
+    Returns:
+        True when the output should be short (SPEC-007 R3.2).
+    """
+    return any(os.environ.get(name, "") not in ("", "0") for name in ("CLAUDECODE", "AGENT_MODE"))
+
+
+def reminder_lines(plan: CommitPlan, paths: list[str]) -> list[str]:
+    """Rules worth recalling at commit time: related ADRs and the folders' manual rules.
+
+    Args:
+        plan: The commit plan.
+        paths: Repo-relative paths being committed.
+
+    Returns:
+        Lines to print (may be empty).
+    """
+    sys.path.insert(0, str(FW / "lib"))
+    import adr_links  # noqa: E402
+    import path_rules  # noqa: E402
+
+    lines = adr_links.hint_lines(ROOT, paths) + path_rules.hint_lines(ROOT, load_config(ROOT), paths)  # SPEC-010 R7
+    return lines  # the fix → ISSUE reminder became a check (SPEC-012, record_gate_block)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -479,12 +684,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--agent", default="", help="AI Agent 名稱 (如 claude-code / cursor)")
     parser.add_argument("--model", default="", help="AI 模型名稱 (如 claude-opus-5-5)")
     parser.add_argument("--bump", choices=["auto", "patch", "minor", "major", "none"], default="auto",
-                        help="none = 不寫 CHANGELOG（交接、純文件）；版本號只在 finish --tag 時升級")
+                        help="none = 不寫 CHANGELOG 片段（交接、純文件）；版本號只在 finish --tag 時升級")
     parser.add_argument("--paths", nargs="+", default=[], help="只提交這些路徑")
     parser.add_argument("--task", default="", help="綁定任務編號 (如 TASK-001)，只提交該任務 paths 內的檔案")
+    parser.add_argument("--reason", default="", help="寫進訊息的 Reason: 行（刪除測試檔時必填）")
+    parser.add_argument("--refs", nargs="+", default=[], help="寫進訊息的 Refs: 行，如 ISSUE-012 ADR-008")
+    parser.add_argument("--no-issue", default="", metavar="原因",
+                        help="這個修正不寫 ISSUE 的原因（錯字、措辭、只改測試…），寫進 No-Issue: trailer（SPEC-012）")
+    parser.add_argument("--no-adr", default="", metavar="原因",
+                        help="這個依賴或分層變更不寫 ADR 的原因（例如安全性小版本升級），寫進 No-Adr: trailer（SPEC-012）")
+    parser.add_argument("--force-all", action="store_true",
+                        help="確認已接手後，連其他 Agent 進行中任務的檔案也一起提交（預設會擋下，SPEC-011）")
     parser.add_argument("--dry-run", action="store_true", help="只預覽，不修改任何檔案")
     parser.add_argument("--closeout", action="store_true", help="輸出結束對話收尾報告")
     parser.add_argument("--push", action="store_true", help="Commit 後推送至遠端（只有使用者明確同意時才可使用）")
+    parser.add_argument("--wait-ci", action="store_true", help="和 --push 一起用：推送後等 CI 結果（agentctl ci --wait）")
     return parser.parse_args(argv)
 
 
@@ -506,8 +720,8 @@ def _handle_no_changes(args: argparse.Namespace, config: dict, threshold: int) -
             print("⚠️ 這個分支沒有遠端分支（upstream），無法推送。", file=sys.stderr)
             return 1
         if unpushed:
-            push_with_permission()
-            print(f"🚀 已推送 {len(unpushed)} 個既有的本機 Commit 至遠端儲存庫 (git push)。")
+            print(f"📦 推送 {len(unpushed)} 個既有的本機 Commit。")
+            return push_then_wait(args.wait_ci)
         else:
             print("✅ 遠端分支已是最新，無須推送。")
         return 0
@@ -530,30 +744,39 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config(ROOT)
     threshold = int(config["git"].get("push_reminder_threshold", 5))
     prefixes = list(args.paths) + (resolve_task_scopes(args.task) if args.task else [])
-    if not args.dry_run:
-        refresh_generated_docs()
+    refreshed = [] if args.dry_run else refresh_generated_docs()
     changes = collect_changes(prefixes)
     if not changes:
         return _handle_no_changes(args, config, threshold)
 
     plan = build_plan(args, config, changes)
-    print("=" * 64)
-    print(f"🤖 執行 Agent : {plan.agent}" + (f" ({plan.model})" if plan.model else ""))
-    print(f"📦 目前版本  : v{plan.version}（CHANGELOG: {'略過' if plan.bump == 'none' else 'Unreleased'}）")
-    print(f"📝 Commit 標題: {plan.summary}")
-    print(f"📂 提交檔案  : {len(changes)} 個")
-    print("=" * 64)
+    if not prefixes and not args.force_all and foreign_files_block(plan.agent, changes):
+        return 1
+    if record_gate_block(plan, changes):  # SPEC-012: a fix needs an ISSUE, a decision an ADR (or a written reason)
+        return 1
+    if not agent_mode():
+        print("=" * 64)
+        print(f"🤖 執行 Agent : {plan.agent}" + (f" ({plan.model})" if plan.model else ""))
+        print(f"📦 目前版本  : v{plan.version}（CHANGELOG: {'略過' if plan.bump == 'none' else 'changelog.d 片段'}）")
+        print(f"📝 Commit 標題: {plan.summary}")
+        print(f"📂 提交檔案  : {len(changes)} 個")
+        print("=" * 64)
+    if refreshed:
+        print(f"🔄 已自動更新產生的檔案並一起提交：{', '.join(refreshed)}")
+    for line in reminder_lines(plan, [path for _, path in changes]):
+        print(line)
     if args.dry_run:
         return 0
 
     snapshot = FileSnapshot()
-    extra = update_changelog(plan, snapshot)
+    extra = update_changelog(plan, snapshot) + refresh_handoff_board(plan.agent, snapshot)
     rc = stage_scan_commit(plan, [p for _, p in changes] + extra, snapshot)
     if rc != 0:
         return rc
     if args.push:
-        push_with_permission()
-        print("🚀 已推送至遠端儲存庫 (git push)。")
+        code = push_then_wait(args.wait_ci)
+        if code:
+            return code
     else:
         print_push_reminder(plan.version, args.closeout, threshold)
     return 0

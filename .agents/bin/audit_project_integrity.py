@@ -8,9 +8,9 @@ Purpose:
     has been recorded in permanent documentation with zero omissions and no leftover TODOs.
 
 Usage:
-    python3 .agents/skills/project-auditor/scripts/audit_project_integrity.py
-    python3 .agents/skills/project-auditor/scripts/audit_project_integrity.py --fix
-    python3 .agents/skills/project-auditor/scripts/audit_project_integrity.py --json
+    python3 .agents/bin/audit_project_integrity.py
+    python3 .agents/bin/audit_project_integrity.py --fix
+    python3 .agents/bin/audit_project_integrity.py --json
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ import json
 import logging
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 logger = logging.getLogger(__name__)
@@ -234,6 +235,25 @@ def audit_conversations(root: Path) -> dict[str, list[dict[str, str]]]:
     return findings
 
 
+def _fragment_lines(root: Path) -> list[str]:
+    """Bullet lines waiting in `changelog.d/` fragments (SPEC-008).
+
+    Args:
+        root: Project root directory.
+
+    Returns:
+        The bullet lines (`_TEMPLATE.md` excluded).
+    """
+    folder = root / "changelog.d"
+    if not folder.is_dir():
+        return []
+    lines: list[str] = []
+    for frag in sorted(folder.glob("*.md")):
+        if not frag.name.startswith("_"):
+            lines += [l.strip() for l in frag.read_text(encoding="utf-8").splitlines() if l.startswith("- ")]
+    return lines
+
+
 def check_changelog(root: Path) -> dict[str, bool | str]:
     """Verify that CHANGELOG.md has entries and covers recent work.
 
@@ -252,11 +272,12 @@ def check_changelog(root: Path) -> dict[str, bool | str]:
     if has_unreleased:
         parts = content.split("## [Unreleased]", 1)[1].split("## [", 1)[0]
         unreleased_lines = [l.strip() for l in parts.splitlines() if l.strip().startswith(("-", "*"))]
+    unreleased_lines += _fragment_lines(root)  # SPEC-008 R4
     return {
         "exists": True,
         "has_unreleased": has_unreleased,
         "unreleased_count": len(unreleased_lines),
-        "message": f"CHANGELOG.md 已就緒，[Unreleased] 包含 {len(unreleased_lines)} 條變更紀錄",
+        "message": f"CHANGELOG.md 已就緒，未發布（Unreleased＋片段）{len(unreleased_lines)} 條變更紀錄",
     }
 
 
@@ -394,7 +415,13 @@ def main(argv: list[str] | None = None) -> int:
             scaffolded = auto_scaffold_missing(root, findings)
             print(f"✅ 完成補建 {scaffolded} 份骨架紀錄。請手動檢視並補齊細節。")
 
-    has_missing = bool(findings["missing_issues"] or findings["missing_adrs"])
+    own = root / ".agents" / "bin" / "docs_check.py"  # document linkage (SPEC-003 R4.4)
+    linkage = own if own.is_file() else Path(__file__).resolve().parent / "docs_check.py"  # shared framework (SPEC-009)
+    links_ok = True
+    if linkage.is_file():
+        print("\n🔗 文件聯動（agentctl docs check）")
+        links_ok = subprocess.run([sys.executable, str(linkage)], cwd=root, check=False).returncode == 0
+    has_missing = bool(findings["missing_issues"] or findings["missing_adrs"]) or not links_ok
     if args.strict and has_missing:
         return 1
     return 0

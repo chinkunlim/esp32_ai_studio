@@ -5,10 +5,7 @@
 <!-- LIVE_STATE_START -->
 ## 📊 即時狀態看板 (Live Snapshot)
 
-- **最後更新時間**: `2026-12-08 01:18 UTC`
-- **最近操作 Agent**: `Antigravity`
-- **目前 Git 分支**: `main`
-- **最新 Git Commit**: `e15bffe feat: add UI tabs, save modal, MCP tools, install.sh, and docs [agent:Antigravity]`
+> 分支與最新 commit 不寫在這裡（每次 commit 都會變，平行工作會衝突；SPEC-008 R6），請執行 `agentctl status`。
 
 ### 🎯 進行中 / 待接手任務 (Active & Handed-Off Tasks)
 

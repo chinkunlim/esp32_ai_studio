@@ -27,12 +27,14 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]  # .agents/bin/<script> -> project root
-sys.path.insert(0, str(ROOT / ".agents" / "lib"))
+FW = Path(__file__).resolve().parents[1]  # the framework's .agents folder: the project's own, or a shared copy (SPEC-009)
+ROOT = FW.parent if (FW / "project.toml").is_file() else Path(os.environ.get("AGENTCTL_PROJECT_ROOT") or FW.parent).resolve()  # SPEC-009 R1.1
+sys.path.insert(0, str(FW / "lib"))
 
 from project_config import SECRET_PATTERNS  # noqa: E402
 
@@ -329,6 +331,41 @@ def prune(before: str) -> int:
     return removed
 
 
+def handover_command(args: argparse.Namespace) -> int:
+    """Run `autosave` (never fails the hook) or `bundle` from `handover.py` (SPEC-011 R11, R14).
+
+    Args:
+        args: Parsed arguments.
+
+    Returns:
+        0 for autosave whatever happens; bundle's own result otherwise.
+    """
+    sys.path.insert(0, str(FW / "bin"))
+    import handover  # noqa: E402  (same folder)
+
+    if args.cmd == "autosave":
+        try:
+            print("\n".join(handover.autosave(ROOT, args.event, handover.hook_input())))
+        except (OSError, ValueError, RuntimeError) as exc:  # a hook must never block the agent
+            print(f"⚠️ 自動保存失敗（不影響工作）：{exc}", file=sys.stderr)
+        return 0
+    passphrase = None
+    if args.encrypt:
+        import getpass
+
+        passphrase = getpass.getpass("交接包加密密碼：") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+        if not passphrase:
+            print("❌ 沒有密碼，沒有產生交接包", file=sys.stderr)
+            return 1
+    try:
+        target = handover.bundle(ROOT, passphrase)
+    except (OSError, RuntimeError) as exc:
+        print(f"❌ {exc}", file=sys.stderr)
+        return 1
+    print(f"📦 交接包：{target}（先讀裡面的 README.md）")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Command-line entry point.
 
@@ -343,7 +380,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("list", help="列出摘要（新的在前）")
     p_prune = sub.add_parser("prune", help="刪除某日期之前的對話紀錄")
     p_prune.add_argument("--before", required=True, help="YYYY-MM-DD")
+    p_auto = sub.add_parser("autosave", help="hook 用：保存逐字稿、WIP 快照與 docs/history 摘要（SPEC-011）")
+    p_auto.add_argument("--event", default="manual", help="PreCompact、SessionEnd 或 manual")
+    p_bundle = sub.add_parser("bundle", help="專案交接包：DATA_DIR/handover/<專案>-<日期>/（SPEC-011）")
+    p_bundle.add_argument("--encrypt", action="store_true", help="逐字稿用 openssl 加密（密碼從標準輸入讀）")
     args = parser.parse_args(argv)
+    if args.cmd in ("autosave", "bundle"):
+        return handover_command(args)
     if args.cmd == "prune":
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.before):
             print("❌ --before 必須是 YYYY-MM-DD", file=sys.stderr)
