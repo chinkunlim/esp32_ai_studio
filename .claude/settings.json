@@ -40,6 +40,15 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/agentctl.py\" guard bash"
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/agentctl.py\" guard mcp"
+          }
+        ]
       }
     ]
   },
@@ -57,7 +66,8 @@
       "Bash(npm *)",
       "Bash(npx *)",
       "Bash(git push --force*)",
-      "Bash(git push -f*)"
+      "Bash(git push -f*)",
+      "Read(~/.config/esp32-ai-studio/**)"
     ]
   }
 }

@@ -27,6 +27,7 @@ esp32_ai_studio/
 │   │   ├── framework_cmd.py
 │   │   ├── guard_bash.py
 │   │   ├── handover.py
+│   │   ├── module_map.py
 │   │   ├── parallel_tests.py
 │   │   ├── probe_cmd.py
 │   │   ├── push_scan.py
@@ -37,6 +38,7 @@ esp32_ai_studio/
 │   │   ├── runs_cmd.py
 │   │   ├── scale_cmd.py
 │   │   ├── scan_compliance.py
+│   │   ├── secrets_cmd.py
 │   │   ├── security_check.py
 │   │   ├── setup_env.py
 │   │   ├── skill_cmd.py
@@ -79,6 +81,7 @@ esp32_ai_studio/
 │   │   ├── action_pins.py
 │   │   ├── adr_links.py
 │   │   ├── agent_env.py
+│   │   ├── agent_identity.py
 │   │   ├── agent_permissions.py
 │   │   ├── agents_md.py
 │   │   ├── bash_guard.py
@@ -87,7 +90,10 @@ esp32_ai_studio/
 │   │   ├── debt.py
 │   │   ├── dod.py
 │   │   ├── framework_install.py
+│   │   ├── fw_log.py
+│   │   ├── fw_run.py
 │   │   ├── gitleaks-base.toml
+│   │   ├── gitrun.py
 │   │   ├── habits.py
 │   │   ├── injection_corpus.py
 │   │   ├── messages.py
@@ -103,9 +109,13 @@ esp32_ai_studio/
 │   │   ├── roadmap.py
 │   │   ├── rule_registry.py
 │   │   ├── scale.py
+│   │   ├── secret_env.py
 │   │   ├── secret_rules.py
 │   │   ├── test_select.py
+│   │   ├── toml_mini.py
+│   │   ├── transcripts.py
 │   │   ├── tree_annotations.py
+│   │   ├── versioning.py
 │   │   └── work_scope.py
 │   ├── retired/
 │   │   └── AGENTS.v3.6.0.md

@@ -54,3 +54,6 @@ build/
 *.sqlite
 *.sqlite3
 *.db-journal
+
+# === Conversation summaries stay on this computer (ADR-022) ===
+docs/history/
