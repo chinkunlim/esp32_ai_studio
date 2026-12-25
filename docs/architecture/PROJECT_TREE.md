@@ -29,12 +29,12 @@ esp32_ai_studio/
 │   │   ├── handover.py
 │   │   ├── module_map.py
 │   │   ├── parallel_tests.py
-│   │   ├── probe_cmd.py
 │   │   ├── push_scan.py
 │   │   ├── readme_facts.py
 │   │   ├── records_cmd.py
 │   │   ├── release_tag.py
 │   │   ├── resource_new.py
+│   │   ├── roles_cmd.py
 │   │   ├── runs_cmd.py
 │   │   ├── scale_cmd.py
 │   │   ├── scan_compliance.py
@@ -94,6 +94,7 @@ esp32_ai_studio/
 │   │   ├── fw_run.py
 │   │   ├── gitleaks-base.toml
 │   │   ├── gitrun.py
+│   │   ├── guard_paths.py
 │   │   ├── habits.py
 │   │   ├── injection_corpus.py
 │   │   ├── messages.py
@@ -105,12 +106,15 @@ esp32_ai_studio/
 │   │   ├── record_gate.py
 │   │   ├── records_audit.py
 │   │   ├── records_io.py
+│   │   ├── redaction.py
 │   │   ├── release_tools.py
+│   │   ├── review_roles.py
 │   │   ├── roadmap.py
 │   │   ├── rule_registry.py
 │   │   ├── scale.py
 │   │   ├── secret_env.py
 │   │   ├── secret_rules.py
+│   │   ├── skill_support.py
 │   │   ├── test_select.py
 │   │   ├── toml_mini.py
 │   │   ├── transcripts.py
