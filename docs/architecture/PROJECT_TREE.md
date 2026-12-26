@@ -32,6 +32,7 @@ esp32_ai_studio/
 │   │   ├── push_scan.py
 │   │   ├── readme_facts.py
 │   │   ├── records_cmd.py
+│   │   ├── redaction_cmd.py
 │   │   ├── release_tag.py
 │   │   ├── resource_new.py
 │   │   ├── roles_cmd.py
@@ -97,6 +98,7 @@ esp32_ai_studio/
 │   │   ├── guard_paths.py
 │   │   ├── habits.py
 │   │   ├── injection_corpus.py
+│   │   ├── log_redaction.py
 │   │   ├── messages.py
 │   │   ├── netcheck.py
 │   │   ├── optional_tests.py
@@ -261,6 +263,7 @@ esp32_ai_studio/
 │       ├── config/
 │       │   ├── __init__.py
 │       │   ├── logging_setup.py
+│       │   ├── redaction.py
 │       │   └── settings.py
 │       ├── domain/
 │       │   ├── __init__.py
